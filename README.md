@@ -1,6 +1,18 @@
 <p align="center">
-  <img src="docs/images/octr-banner.webp" alt="CTR Nitro-Fueled PC">
+  <img src="art/cnp-icon.png" alt="Crash Team Racing Create and Play" width="256">
 </p>
+
+# Crash Team Racing Create and Play
+
+**A version of the OCTR port built around sharing mods.** Browse, install or play custom characters,
+tracks, kart pieces and more from the game's **Custom Content** menu. Upload your own from your mods
+folder; the menu detects what each one is. In online lobbies, everyone's custom characters show
+VRChat-style, with an option to show them as fallback racers in public lobbies. Hub, client, lobby
+cache and the current status: [docs/CREATE_AND_PLAY.md](docs/CREATE_AND_PLAY.md).
+
+The rest of this README is the upstream OCTR port's, which Create and Play builds on.
+
+---
 
 # OCTR
 
