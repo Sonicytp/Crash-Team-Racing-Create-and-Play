@@ -1,6 +1,7 @@
 /* Native Normal / Speed / Battle selector; Speed uses the game's race event. */
 #define _GNU_SOURCE
 #include "runtime.h"
+#include "runtime_cnp.h"
 #include "runtime_hall_of_fame.h"
 #include "runtime_name_colors.h"
 #include "runtime_clan_tags.h"
@@ -475,14 +476,19 @@ static void ABI peer_customization(void *self, unsigned char *message) {
     uint32_t fields = 0;
     if (message) memcpy(&fields, message + 0x20, sizeof fields);
     const char *hero = fields >= 8 ? pointer_at(message, 0x88) : NULL;
-    if (hero && !known_hero(hero)) {
+    /* Create and Play (src/runtime_cnp.c): a custom racer this game lacks becomes the fallback its
+     * uploader chose (and is fetched for the next session); in public lobbies, with "fallback
+     * racers" chosen, every custom racer does. */
+    const int available = hero ? known_hero(hero) : 1;
+    const char *shown = hero ? runtime_cnp_peer_racer(hero, available, runtime_public_match_active()) : NULL;
+    if (shown) {
         int slot;
         memcpy(&slot, message + 0xb0, sizeof slot);
-        printf("Native Online: player %d's racer %s is not in this game (a mod); shown as Crash\n",
-               slot, hero);
+        printf("Native Online: player %d's racer %s %s; shown as %s\n", slot, hero,
+               available ? "is custom (public lobby: fallback racers)" : "is not in this game (a mod)", shown);
         fflush(stdout);
-        set_string(message + 0x88, "DriverCrash");
-        void *no_outfit = NULL; /* the mod's outfit does not exist either */
+        set_string(message + 0x88, shown);
+        void *no_outfit = NULL; /* the custom racer's outfit is not the fallback's */
         memcpy(message + 0x90, &no_outfit, sizeof no_outfit);
     }
     original_peer_customization(self, message);
@@ -7349,7 +7355,7 @@ int runtime_online_mode_start(unsigned char *image, size_t size) {
         original_peer_customization = (PeerCustomization)(trampoline + 1024);
         jump_to(jump, (void *)peer_customization);
         if (!write_code(image + custo_at, jump, sizeof jump)) return 0;
-        puts("Native Online: racers from mods this game lacks are shown as Crash");
+        puts("Native Online: racers from mods this game lacks are shown as their fallback (Create and Play)");
     } else {
         puts("Native Online: racer receiver not recognized; mod racers are not replaced");
     }

@@ -79,7 +79,7 @@ KART = re.compile(r'kart(?!customization|uiicon)[a-z0-9_]*\.pak\Z')
 UPDATE = re.compile(r'update\d*\.pak\Z')
 ASSET_SUFFIXES = {'.pak', '.igz', '.lng', '.bk2', '.bnk', '.wem'}
 README_SUFFIXES = {'.txt', '.md', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.url', '.ini', '.json'}
-MAX_PAK_FROM_ZIP = 2 * 1024 ** 3
+MAX_PAK_FROM_ZIP = 256 * 1024 ** 2   # bigger ones (levels) are told apart by their names
 SKIP = {'mod-state', '.cnp', '__macosx'}
 
 
@@ -236,7 +236,7 @@ def nice_name(stem):
     return ' '.join(words)[:80] or stem[:80]
 
 
-def inspect(source, game=None, racers=None, archives=None):
+def inspect(source, game=None, racers=None, archives=None, deep=True):
     """{source, name, category, label, tags, kart_parts, racers, tracks, files, size, has_code,
     lobby_safe, problems} for one mod input."""
     source = Path(source)
@@ -319,7 +319,7 @@ def inspect(source, game=None, racers=None, archives=None):
                     found.add('kart'); parts.add('paint')
                 elif KART.match(base):
                     found.add('kart'); parts.add('body')
-                signals = entry_signals(listing.pak(path, size))
+                signals = entry_signals(listing.pak(path, size)) if deep else set()
                 for kart_part in ('sticker', 'paint', 'decal', 'wheels', 'body'):
                     if kart_part in signals:
                         found.add('kart'); parts.add(kart_part)
@@ -385,19 +385,54 @@ def conflicts(rows):
     return out
 
 
-def scan(mods_dir, game=None, known_heroes=''):
-    """Every mod input in the mods folder, classified, in name order."""
+def stamp(source):
+    """What changes when a mod input changes (size and time of every file in a folder)."""
+    source = Path(source)
+    if source.is_dir():
+        return [[f.relative_to(source).as_posix(), f.stat().st_size, int(f.stat().st_mtime)]
+                for f in sorted(source.rglob('*')) if f.is_file()]
+    st = source.stat()
+    return [st.st_size, int(st.st_mtime)]
+
+
+def scan(mods_dir, game=None, known_heroes='', deep=True, cache=None):
+    """Every mod input in the mods folder, classified, in name order. cache: a JSON file keeping the
+    results of unchanged inputs (reading a big ZIP's archives takes a while)."""
     mods_dir = Path(mods_dir)
     if not mods_dir.is_dir():
         return []
     racers = stock_racers(game, known_heroes)
     archives = stock_archives(game)
+    key = json.dumps([sorted(racers), deep])
+    kept = {}
+    if cache:
+        try:
+            kept = json.loads(Path(cache).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            kept = {}
+        if kept.get('key') != key:
+            kept = {}
+    fresh = {'key': key, 'items': {}}
     out = []
     for source in sorted(mods_dir.iterdir(), key=lambda p: p.name.casefold()):
-        if source.name.startswith('.') or source.name.lower() in SKIP:
+        if source.name.startswith('.') or source.name.lower() in SKIP or source.name.endswith(('.part', '.tmp')):
             continue
         if source.is_dir() or source.suffix.lower() in ('.zip', '.pak', '.xml'):
-            out.append(inspect(source, game, racers, archives))
+            try:
+                mark = stamp(source)
+            except OSError:
+                mark = None
+            old = kept.get('items', {}).get(source.name)
+            row = old['row'] if old and mark is not None and old['stamp'] == mark else \
+                inspect(source, game, racers, archives, deep)
+            fresh['items'][source.name] = {'stamp': mark, 'row': row}
+            out.append(row)
+    if cache:
+        try:
+            Path(cache).parent.mkdir(parents=True, exist_ok=True)
+            Path(cache).write_text(json.dumps(fresh), encoding='utf-8')
+        except OSError:
+            pass
     return out
 
 

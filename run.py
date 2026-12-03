@@ -1193,6 +1193,10 @@ def launch(args, restarted=False):
     if 'BB_LANGUAGE' in env:
         say(f'Game language ID: {env["BB_LANGUAGE"]}')
 
+    # Create and Play: the cloud cache trimmed and its environment set before the mods are mounted
+    # (scripts/cnp_launch.py; never stops a launch).
+    import cnp_launch
+    startup_call('cnp_launch.before_mods', cnp_launch.before_mods, data, env, say)
     import mod_packages
     source_game = game          # the game's own files, before any mod (scripts/online_content.py)
     try:
@@ -1612,8 +1616,10 @@ def launch(args, restarted=False):
             reader = threading.Thread(target=pump, args=(process.stdout,), daemon=True)
             VULKAN_START.update(window=0.0, ready=False, out_of_memory=False)
             reader.start()
+            cnp_watcher = cnp_launch.start_watcher(env, process.pid)   # the lobby cache, this session
             hung = watch_vulkan_start(process, env)
             code = process.wait()
+            cnp_launch.stop_watcher(cnp_watcher)
             reader.join(timeout=5)
             if hung:
                 # the loader's own switch: no implicit layer this time (the system is not changed)
