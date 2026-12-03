@@ -7614,7 +7614,7 @@ std::vector<uint8_t> SerializeShortcuts(const std::vector<SteamShortcut>& list) 
 /// The launcher's name: the packaged executable, the desktop shortcut, Steam's entry and the
 /// window all use it. Releases before v0.5.1 shipped CTR-NitroFueled-PC.exe and a desktop
 /// shortcut named "CTR Nitro-Fueled".
-constexpr const wchar_t* kLauncherName = L"Crash\u2122 Team Racing Nitro-Fueled";
+constexpr const wchar_t* kLauncherName = L"Crash\u2122 Team Racing Create and Play";
 constexpr const wchar_t* kOldLauncherExe = L"CTR-NitroFueled-PC.exe";
 constexpr const wchar_t* kOldShortcut = L"CTR Nitro-Fueled.lnk";
 

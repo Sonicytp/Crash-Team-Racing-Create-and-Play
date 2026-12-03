@@ -1301,6 +1301,9 @@ int main(int argc, char **argv) {
         sfo_value(sfo,"TITLE",title,sizeof(title),NULL);
         sfo_value(sfo,"TITLE_ID",serial,sizeof(serial),NULL);
         sfo_value(sfo,"ATTRIBUTE",NULL,0,&attributes);
+        /* Create and Play: the window is the product's, not the PS4 title's (BB_WINDOW_TITLE overrides). */
+        const char *window_title=getenv("BB_WINDOW_TITLE");
+        snprintf(title,sizeof(title),"%s",window_title && *window_title ? window_title : "Crash Team Racing Create and Play");
         uint64_t sdk=0;
         if (procparam) memcpy(&sdk,image+procparam+16,8); /* procparam: size, magic, count, sdk_version */
         char icon[4200];
