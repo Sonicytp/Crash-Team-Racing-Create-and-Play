@@ -339,6 +339,11 @@ def main():
     # The launcher's artwork and menu font (art\README.txt says where each comes from), and the
     # Steam shortcut's (art\steamgrid: the launcher looks there first).
     shutil.copytree(ROOT / 'art', folder / 'art', dirs_exist_ok=True)
+    # Create and Play: the content hub (a player can run one for friends) and the main menu probe.
+    (folder / 'server').mkdir(exist_ok=True)
+    for name in ('cnp_hub.py', 'README.md'):
+        shutil.copy2(ROOT / 'server' / name, folder / 'server')
+    shutil.copy2(ROOT / 'tools' / 'cnp_menu_probe.py', folder / 'tools')
     steamgrid_dir = PORTABLE.parent / 'steamgrid'
     if steamgrid_dir.is_dir():
         shutil.copytree(steamgrid_dir, folder / 'art' / 'steamgrid', dirs_exist_ok=True)
