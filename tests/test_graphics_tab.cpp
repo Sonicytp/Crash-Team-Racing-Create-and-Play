@@ -11,6 +11,7 @@ extern "C" const char* runtime_text(const char* english) { return english; }
 }
 namespace BbOverlay {
 void QuitGame() {}
+void OpenContent() {} // Create and Play
 }
 namespace BbSettings {
 bool render_size_pending = false, resolution_pending = false;

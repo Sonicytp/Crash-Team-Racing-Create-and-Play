@@ -801,7 +801,7 @@ void Card(const Item& item, float width, bool busy) {
     ImGui::PushID(item.id.c_str());
     const float pad = ImGui::GetStyle().WindowPadding.x;
     const float picture_h = (width - pad * 2.0f) * 9.0f / 16.0f;
-    const float height = picture_h + ImGui::GetTextLineHeightWithSpacing() * 4.0f + ImGui::GetFrameHeightWithSpacing() +
+    const float height = picture_h + ImGui::GetTextLineHeightWithSpacing() * 5.0f + ImGui::GetFrameHeightWithSpacing() +
                          pad * 2.0f + 8.0f;
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.07f, 0.14f, 0.82f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(CategoryColor(item.category).x, CategoryColor(item.category).y,
@@ -832,11 +832,12 @@ void Card(const Item& item, float width, bool busy) {
     Chip(item.label.empty() ? "Other" : item.label, CategoryColor(item.category));
     if (item.has_code) Chip("Code", kBad);
     ImGui::NewLine();
-    ImGui::TextColored(kGrey, "%s  -  %.0f downloads", Size(item.size).c_str(), item.downloads);
-    if (!item.racers.empty() && !item.fallback.empty()) {
-        ImGui::SameLine();
-        ImGui::TextColored(kGrey, " -  falls back to %s", RacerName(item.fallback).c_str());
-    }
+    ImGui::TextColored(kGrey, "%s  -  %.0f download%s", Size(item.size).c_str(), item.downloads,
+                       item.downloads == 1.0 ? "" : "s");
+    if (!item.racers.empty() && !item.fallback.empty())
+        ImGui::TextColored(kGrey, "Fallback racer: %s", RacerName(item.fallback).c_str());
+    else
+        ImGui::NewLine(); // the cards of a row stay the same height
     ImGui::BeginDisabled(busy);
     const float button_w = (width - pad * 2.0f - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     if (item.state == "none") {
@@ -1333,9 +1334,12 @@ bool Draw(float scale) {
         ImGui::EndDisabled();
     }
 
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.11f, 0.07f, 0.20f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0.0f, 0.0f, 0.0f, 0.55f));
     UploadPopup(scale);
     SettingsPopup(scale);
     CodePopup(scale);
+    ImGui::PopStyleColor(2);
     ImGui::End();
     return open;
 }

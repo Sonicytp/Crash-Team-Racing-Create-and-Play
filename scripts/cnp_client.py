@@ -473,6 +473,8 @@ def local(p):
     clash = cnp_classify.conflicts(rows)
     for row in rows:
         row['downloaded'] = downloaded.get(row['source'], '')
+        if row['downloaded']:
+            row['name'] = recs[row['downloaded']].get('name') or row['name']   # the hub's name, not the file's
         row['uploaded'] = uploads.get(row['source'], {}).get('id', '')
         row['conflicts'] = clash.get(row['source'], [])
     return {'mods': rows, 'categories': cnp_classify.CATEGORIES, 'folder': str(p.mods)}
