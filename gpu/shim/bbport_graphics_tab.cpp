@@ -43,6 +43,7 @@ extern "C" int runtime_port_archive_plain;   // src/runtime_file.c
 namespace BbOverlay {
 void OpenMenu(); // bbport_overlay.h (Vulkan headers)
 void QuitGame();
+void OpenContent(); // Create and Play: the Custom Content screen
 }
 
 namespace BbGraphicsTab {
@@ -73,6 +74,9 @@ constexpr u64 Hide = 0x26f6b0, Show = 0x26f740;
 /// Its first pin is the map name, read with 0x478290 (out string, context, pin, default 0x1df8d10).
 constexpr u64 LoadMap2 = 0x11345b0, StringPin = 0x478290, StringPinDefault = 0x1df8d10;
 constexpr char QuitMap[] = "Octane_BbportQuit0";
+/// Create and Play: the main menu's Custom Content button (below Pit Stop, scripts/cnp_menu.py) asks
+/// for this map: the Custom Content screen opens over the menu instead (gpu/shim/cnp_content.cpp).
+constexpr char ContentMap[] = "Octane_CnpContent0";
 constexpr u8 PlaceablePrologue[13] = {0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41,
                                       0x56, 0x53, 0x48, 0x83, 0xec, 0x18};
 
@@ -873,11 +877,17 @@ u64 PS4_SYSV_ABI LoadMapHook(void* context, void* args, void* a2, void* a3, void
         reinterpret_cast<StringPinFn>(image + StringPin)(&map, context, pin, image + string_pin_default);
     }
     const bool quit = map && std::strstr(map, QuitMap);
-    std::printf("Graphics tab: load map %s%s\n", map ? map : "(none)", quit ? " -> quit" : "");
+    const bool content = map && std::strstr(map, ContentMap);
+    std::printf("Graphics tab: load map %s%s\n", map ? map : "(none)",
+                quit ? " -> quit" : content ? " -> Custom Content" : "");
     std::fflush(stdout);
     DropString(map);
     if (quit) {
         BbOverlay::QuitGame();
+        return 0;
+    }
+    if (content) {
+        BbOverlay::OpenContent();
         return 0;
     }
     return load_map_original(context, args, a2, a3, a4, a5);

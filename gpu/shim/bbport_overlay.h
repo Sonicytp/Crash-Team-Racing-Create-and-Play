@@ -5,7 +5,9 @@
 
 #pragma once
 
+#include <cstddef>
 #include <string>
+#include <vector>
 #include "common/types.h"
 #include "video_core/renderer_vulkan/vk_common.h"
 
@@ -42,6 +44,10 @@ void SetPadStatus(int port, const std::string& name, bool pressing);
 
 /// Opens the settings menu (any thread): the game Options menu's Graphics tab.
 void OpenMenu();
+/// Create and Play (any thread): opens the Custom Content screen (the main menu's entry below Pit Stop).
+void OpenContent();
+/// An 8-bit PNG decoded to RGBA and scaled to width x height (false when it is not one).
+bool DecodeImage(const unsigned char* png, size_t size, std::vector<unsigned char>& rgba, int width, int height);
 /// Ends the game as the window's close button does (any thread): the main menu's Quit Game.
 void QuitGame();
 

@@ -5,6 +5,7 @@
 #include <imgui_impl_dx11.h>
 #endif
 #include "bbport_graphics_tab.h"
+#include "cnp_content.h"
 
 #include <algorithm>
 #include <atomic>
@@ -120,6 +121,10 @@ bool initialized = false;
 std::atomic<bool> menu_open{false};
 // OpenMenu (a game thread): opened on the window thread.
 std::atomic<bool> open_request{false};
+// Create and Play: the Custom Content screen (cnp_content.cpp) shows in place of the menu while
+// content_screen is set (imgui_mutex); OpenContent asks for it from any thread.
+std::atomic<bool> content_request{false};
+bool content_screen = false;
 bool quit_dialog_open = false; // guarded by imgui_mutex
 // SacredFire: the ultrawide question at start (first start, or every start with ultrawide_ask).
 std::atomic<bool> ultrawide_prompt{false};
@@ -516,6 +521,7 @@ void SetOpen(bool value) {
         BbSettings::Save();
         BbGraphicsTab::RequestRefresh();
     }
+    if (!value) content_screen = false;
 }
 
 ImGuiKey KeyFromSdl(SDL_Keycode key) {
@@ -2251,6 +2257,17 @@ void Menu() {
     const bool settings_page = SideTab("\xE2\x98\x80", BbSettings::MenuText("Picture and performance",
                                                                             "Изображение и скорость"));  // sol
     const bool controllers_page = SideTab("\xE2\x9C\x9C", BbSettings::MenuText("Controllers", "Контроллеры"));   // cruceta
+    // Create and Play: the community's characters, tracks and kart pieces (cnp_content.cpp).
+    const bool content_page = SideTab("\xE2\x9C\xA6", BbSettings::MenuText("Custom Content", "Custom Content"));   // estrella
+    if (content_page) {
+        MenuSection("Create and Play");
+        ImGui::TextWrapped("Browse, install and play custom characters, tracks, kart pieces and more from the "
+                           "content hub, and upload your own from your mods folder.");
+        if (ImGui::Button("Open Custom Content", ImVec2(260.0f * base_scale, 0.0f))) {
+            content_screen = true;
+            CnpContent::Shown();
+        }
+    }
     // "Imagen y rendimiento": 4 pestanas arriba (General, Imagen, Juego, Rendimiento); solo se dibuja la elegida.
     int settings_sub = -1;
     if (settings_page && ImGui::BeginTabBar("##settings_tabs", ImGuiTabBarFlags_FittingPolicyResizeDown)) {
@@ -3768,6 +3785,10 @@ void UpdateTextInput(SDL_Window* window) {
     if (open_request.exchange(false)) {
         std::scoped_lock lock{imgui_mutex};
         if (initialized) {
+            if (content_request.exchange(false)) {
+                content_screen = true;
+                CnpContent::Shown();
+            }
             SetOpen(true);
         }
     }
@@ -3896,6 +3917,7 @@ bool HandleEvent(const SDL_Event& event) {
 
 bool Visible() {
     PollFriends();
+    CnpContent::Tick(InOnlineRoom); // Create and Play: the room's players, for the lobby cache
     BbVoice::Start(); // once: the voice thread (it waits while voice is off)
     if (initialized && !ultrawide_prompt_checked) {
         // Once, at the first presented frame: the first start, or every start with ultrawide_ask.
@@ -3940,6 +3962,15 @@ void Notify(const std::string& title, const std::string& name, const std::string
 
 void OpenMenu() {
     open_request = true;
+}
+
+void OpenContent() {
+    content_request = true;
+    open_request = true;
+}
+
+bool DecodeImage(const unsigned char* png, size_t size, std::vector<unsigned char>& rgba, int width, int height) {
+    return DecodePngTo(png, size, rgba, width, height);
 }
 
 void QuitGame() {
@@ -4016,7 +4047,11 @@ static void BuildFrame(u32 width, u32 height, float ms, void (*backend_new_frame
     backend_new_frame();
     ImGui::NewFrame();
     if (menu_open) {
-        Menu();
+        if (content_screen) {
+            if (!CnpContent::Draw(base_scale)) SetOpen(false);
+        } else {
+            Menu();
+        }
     }
     if (BbSettings::Get().show_fps && !menu_open) {
         FpsCounter();
