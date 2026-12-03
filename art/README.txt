@@ -20,3 +20,5 @@ ctr-title.ttf: CCZoinks (Comicraft), the launcher's titles and Play button.
 These two are commercial fonts: staff/test builds only until their license is cleared for public packages.
 Without them the launcher and the in-game menu use ctr-menu.ttf and DejaVu as before.
 ctr-overlay-background.png: the in-game menu's semi-transparent background (Tacho).
+
+cnp-icon.png, cnp-logo.png: the Crash Team Racing Create and Play app icon and logo (from the project owner's artwork).
