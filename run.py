@@ -33,6 +33,7 @@ PORT = Path(__file__).resolve().parent
 TITLE_ID = 'CUSA13795'
 APP_VERSION = '01.21'
 RESTART_CODE = 75  # the game asks to be started again (in-game "Apply and restart")
+CNP_RELAUNCH = 'cnp-relaunch'  # launch() asks main() for a whole new launch (Create and Play's Restart now)
 RANGE_TAKEN_CODE = 25  # a program took part of the PS4 address range, a different place each start
 RANGE_TAKEN_TRIES = 8
 START_FAULT_CODE = 3  # a fault the game could not go on from (probe.c)
@@ -988,6 +989,7 @@ def pump(stream):
 
 
 def main():
+    start_env = dict(os.environ)  # a Create and Play relaunch starts from the environment run.py had
     args = sys.argv[1:]
     restarted = len(args) >= 2 and args[0] == '--after'
     if restarted:
@@ -996,7 +998,14 @@ def main():
     os.chdir(PORT)  # as run.sh: relative paths are from the port
     try:
         with launch_lock.session(Path(os.environ.get('BB_DATA_DIR', PORT))):
-            return launch(args, restarted)
+            code = launch(args, restarted)
+        if code == CNP_RELAUNCH:
+            # Create and Play's Restart now: a whole new launch in a new process, which waits for this one
+            # to end (its mod session lock with it) and prepares the mods again, the new content with them.
+            subprocess.Popen([sys.executable, '-X', 'utf8', str(PORT / 'run.py'), '--after', str(os.getpid()), *args],
+                             env=start_env, stdin=subprocess.DEVNULL, creationflags=no_console())
+            return 0
+        return code
     except PermissionError as error:
         # Windows would not let the launch rewrite one of its own files in out/ (seen 20/11 with
         # out/online-mode/cup-files.map): another SacredFire still open, or an antivirus holding it.
@@ -1649,6 +1658,12 @@ def launch(args, restarted=False):
                 say(f'--- SacredFire launch {time.strftime("%Y-%m-%d %H:%M:%S")} '
                     f'(the game stopped while starting: try {start_tries + 1} of {START_FAULT_TRIES + 1})')
                 continue
+            if code == RESTART_CODE and cnp_launch.take_relaunch(data):
+                # Create and Play's Restart now: new content from the hub is mounted only by a whole new
+                # launch (the mods are prepared above, once per launch).
+                say('--- Create and Play: new content; starting the game again with it')
+                mod_packages.finish(0)
+                return CNP_RELAUNCH
             if code != RESTART_CODE:
                 say(f'--- the game ended with code {code}')
                 finish_perf_report(env, config, data, version, title_id, code)

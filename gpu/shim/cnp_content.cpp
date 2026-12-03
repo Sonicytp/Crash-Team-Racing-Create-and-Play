@@ -1330,7 +1330,17 @@ bool Draw(float scale) {
         ImGui::TextColored(kWarn, "New content is ready: it loads when the game starts.");
         ImGui::SameLine();
         ImGui::BeginDisabled(busy);
-        if (ImGui::Button("Restart now")) runtime_restart();
+        if (ImGui::Button("Restart now")) {
+            // run.py prepares the whole launch again after this restart, so the new content is
+            // mounted (scripts/cnp_launch.py take_relaunch); the game's own restart alone keeps the
+            // mods of this start.
+            if (const char* data = Env("BB_CNP_DATA")) {
+                std::ofstream(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(data))) /
+                              "cnp_relaunch")
+                    << "relaunch\n";
+            }
+            runtime_restart();
+        }
         ImGui::EndDisabled();
     }
 
