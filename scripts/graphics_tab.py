@@ -469,6 +469,17 @@ def own_content_level(blob, wireless):
         raise ValueError(f'Octane_MainMenu.igz: {len(icon)} Wireless icon materials')
     icon_path = CONTENT_ICON_PATH if CONTENT_MODE == 'on' else NATIVE_ICON_PATH
     igz.set_u64(icon[0], igz.string_index(icon_path))
+    if CONTENT_MODE == 'on':
+        # The menu's icon textures are loaded as dependencies (its materials file lists each one this way):
+        # the plus texture too, or the material finds no texture of that name and the icon stays empty.
+        name = CONTENT_ICON_FILE.removeprefix('textures/').removesuffix('.igz')
+        deps = igz.fixup('TDEP')
+        raw = deps[3].split(b'\0')[:deps[1] * 2]
+        if name.encode() not in raw[0::2]:
+            raw.extend((name.encode(), ('textures:/' + name + '.igz').encode()))
+            deps[1] += 1
+            deps[3] = b''.join(s + b'\0' for s in raw)
+            deps[4] = (deps[2] + len(deps[3]) + 3) & ~3
     out = igz.build()
     check = Igz(out)
     if (check.strings[check.u64(mine[0])] != content_button.LEVEL or
