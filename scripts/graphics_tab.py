@@ -305,14 +305,17 @@ CONTENT_LABELS = {
     'ar': ('Custom Content', 'Install and play characters, tracks and kart pieces made by the community.'),
 }
 # The plus icon (scripts/assets/cnp_plus_icon.png): a texture of the port's own, in update3.pak, named
-# the way the game's own icon textures are; the button's icon material (its own CGuiMaterial) names it.
+# the way the game's own icon textures are. The button draws the material its navigation item names
+# (+0x158: octane_ui_ico_wireless in juice_Octane_MainMenu_materials, the plug); that material's texture
+# becomes the plus (materials_with_icon). The menu's own CGuiMaterial naming octane_ui_ico_adventure.tga
+# by path draws nothing on the buttons and stays as it is.
 CONTENT_ICON_PNG = Path(__file__).resolve().parent / 'assets' / 'cnp_plus_icon.png'
 CONTENT_ICON_FILE = 'textures/GuiStandard_diffuse,textures@!ui!Octane!Icons!octane_ui_ico_cnpplus`tga,101.igz'
 CONTENT_ICON_NAME = 'data/Octane/textures/ui/Octane/Icons/octane_ui_ico_cnpplus.tga'
-CONTENT_ICON_PATH = 'textures:\\ui\\Octane\\Icons\\octane_ui_ico_cnpplus.tga'
-NATIVE_ICON_PATH = 'textures:\\ui\\Octane\\Icons\\octane_ui_ico_adventure.tga'
-# bbport.ini cnp_menu_button: on (the default), noicon (the button with the Adventure icon, no plus texture)
-# or off (the game's own main menu): a way to tell which part of the button a game does not take.
+WIRELESS_ICON_MATERIAL = 'octane_ui_ico_wireless'
+WIRELESS_ICON_TEXTURE = 'GuiStandard_diffuse,textures@!ui!Octane!Icons!octane_ui_raceselect_ico_wireless`tga,101'
+# bbport.ini cnp_menu_button: on (the default), noicon (the button with Wireless's own plug icon, no plus
+# texture) or off (the game's own main menu): a way to tell which part of the button a game does not take.
 CONTENT_MODES = ('on', 'noicon', 'off')
 CONTENT_MODE = 'on'
 
@@ -427,7 +430,7 @@ def own_content_level(blob, wireless):
     The file keeps each string once: the Online button's script behavior and Wireless's both hold
     the index of the one "Octane/Octane_OnlineLobby/Octane_OnlineLobby". A new string is added to the
     table and only Wireless's behavior (the igGuiVscBehavior in the placeable's behavior list) points
-    to it; Online's still names its lobby. The button's own icon material names the plus icon."""
+    to it; Online's still names its lobby. The icon is the materials file's (materials_with_icon)."""
     import bisect
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ (also with python -I)
     from igz_file import Igz
@@ -461,44 +464,63 @@ def own_content_level(blob, wireless):
         raise ValueError(f'Octane_MainMenu.igz: Wireless level references {len(mine)}, others {others}')
     igz.set_u64(mine[0], igz.string_index(content_button.LEVEL))
     content_button.bind(igz, owner(mine[0])[0])
-    # The icon: Wireless's own material (named ..._GuiBehaviorOctaneNavigationItem_iconMaterial) names
-    # its texture by path, the Adventure icon's until now.
-    icon = [s for s in igz.sites['RSTT'] if igz.string_at(s) == NATIVE_ICON_PATH and
-            owner(s)[1] == 'CGuiMaterial' and s - owner(s)[0] == 0x88]
-    if len(icon) != 1:
-        raise ValueError(f'Octane_MainMenu.igz: {len(icon)} Wireless icon materials')
-    icon_path = CONTENT_ICON_PATH if CONTENT_MODE == 'on' else NATIVE_ICON_PATH
-    igz.set_u64(icon[0], igz.string_index(icon_path))
     out = igz.build()
     check = Igz(out)
     if (check.strings[check.u64(mine[0])] != content_button.LEVEL or
-            sum(check.u64(s) == k for s in check.sites['RSTT']) != others or
-            check.string_at(icon[0]) != icon_path):
+            sum(check.u64(s) == k for s in check.sites['RSTT']) != others):
         raise ValueError('Octane_MainMenu.igz: Wireless level not separated')
     return out
 
 
 # The menu's icon textures are dependencies of its materials file (juice_Octane_MainMenu_materials.igz lists
-# octane_ui_ico_adventure`tga,101 and the others), which the menu loads first: the plus texture is listed there
-# too, as the port's online menus add their own icons (scripts/ranked_ui_assets.py clone_hof_icon_material).
-# Not a dependency of the menu itself: the menu would not open with a texture among its own (04/12).
+# octane_ui_ico_adventure`tga,101 and the others), which the menu loads first. As for the lobby's Hall of Fame
+# icon (scripts/ranked_ui_assets.py clone_hof_icon_material), the plus texture is listed there and the
+# Wireless icon material's texture handle names it ("image" in that texture's file) in place of the plug.
+# Nothing in the menu itself changes for the icon: a texture among the menu's own dependencies, or the
+# menu's CGuiMaterial naming a texture by path, kept the menu from opening (04/12).
 ICON_MATERIALS = 'ui/materialinstances/juice_octane_mainmenu_materials.igz'
 
 
 def materials_with_icon(blob):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from igz_file import Igz
+    from igz_file import Igz, unpack_offsets
     g = Igz(blob)
     name = CONTENT_ICON_FILE.removeprefix('textures/').removesuffix('.igz')
     deps = g.fixup('TDEP')
     raw = deps[3].split(b'\0')[:deps[1] * 2]
     if not any(b'octane_ui_ico_adventure' in r for r in raw[0::2]):
         raise ValueError('juice_Octane_MainMenu_materials.igz: unexpected dependencies')
+    # The Wireless icon material: igGraphicsMaterial -> +0x58 attribute list -> its first attribute, the
+    # igGraphicsTexture whose +0x28 handle names the plug texture's "image".
+    kinds = dict(g.objects())
+    name_list = next(off for off, kind in kinds.items() if kind == 'igNameList')
+    obj_list = next(off for off, kind in kinds.items() if kind == 'igObjectList')
+    count = g.u32(name_list + 0x0c)
+    names = {g.strings[g.u32(g.u64(name_list + 0x20) + i * 16)]: g.u64(g.u64(obj_list + 0x20) + i * 8)
+             for i in range(count)}
+    material = names.get(WIRELESS_ICON_MATERIAL)
+    if material is None or kinds.get(material) != 'igGraphicsMaterial':
+        raise ValueError(f'juice_Octane_MainMenu_materials.igz: no {WIRELESS_ICON_MATERIAL}')
+    texture = g.u64(g.u64(g.u64(material + 0x58) + 0x20))
+    handle = texture + 0x28
+    handles = g.fixup('EXNM')
+    entries = [struct.unpack_from('<II', handles[3], i * 8) for i in range(handles[1])]
+    value = g.u32(handle)
+    if (kinds.get(texture) != 'igGraphicsTexture' or handle not in g.read_list('RHND', unpack_offsets) or
+            not value & 0x80000000 or (value & 0x7fffffff) >= len(entries) or
+            [g.strings[part & 0x7fffffff] for part in entries[value & 0x7fffffff]] !=
+            ['image', WIRELESS_ICON_TEXTURE]):
+        raise ValueError(f'juice_Octane_MainMenu_materials.igz: unexpected {WIRELESS_ICON_MATERIAL} texture')
     if name.encode() not in raw[0::2]:
         raw.extend((name.encode(), ('textures:/' + name + '.igz').encode()))
         deps[1] += 1
         deps[3] = b''.join(s + b'\0' for s in raw)
         deps[4] = (deps[2] + len(deps[3]) + 3) & ~3
+    g.set_u32(handle, 0x80000000 | handles[1])
+    handles[3] = handles[3][:handles[1] * 8] + struct.pack(
+        '<II', g.string_index('image'), g.string_index(name) | 0x80000000)
+    handles[1] += 1
+    handles[4] = (handles[2] + len(handles[3]) + 3) & ~3
     return g.build()
 
 
@@ -627,7 +649,9 @@ def build(game, dest, dump, *, asset_transform=None, tracks=None, menus=True):
                         content_files.append((CONTENT_ICON_FILE, CONTENT_ICON_FILE, 0, content_icon()))
                     files += content_files
                     print('Graphics tab: Custom Content button in the main menu' +
-                          ('' if CONTENT_MODE == 'on' else ' (Adventure icon: cnp_menu_button=noicon)'))
+                          (' with the plus icon' if CONTENT_MODE == 'on' and ICON_MATERIALS in found else
+                           ' (Wireless\'s own icon: cnp_menu_button=noicon)' if CONTENT_MODE == 'noicon' else
+                           ' (Wireless\'s own icon: the menu\'s materials file was not found)'))
                 except (ValueError, KeyError, IndexError, struct.error, ImportError, OSError) as error:
                     print(f'Graphics tab: no Custom Content button ({type(error).__name__}: {error})')
             else:

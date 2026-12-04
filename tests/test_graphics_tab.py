@@ -125,7 +125,11 @@ PYTHON=prepare_test
             online_name = 'Octane/Octane_OnlineLobby/Octane_OnlineLobby'
             self.assertEqual(sum(main.string_at(s) == content_button.LEVEL for s in main.sites['RSTT']), 1)
             self.assertGreaterEqual(sum(main.string_at(s) == online_name for s in main.sites['RSTT']), 1)
-            self.assertEqual(sum(main.string_at(s) == graphics_tab.CONTENT_ICON_PATH for s in main.sites['RSTT']), 1)
+            # The menu names no texture of the port's: the icon is the materials file's.
+            self.assertFalse(any('cnpplus' in s for s in main.strings))
+            materials = Igz(files[graphics_tab.ICON_MATERIALS])
+            self.assertIn('GuiStandard_diffuse,textures@!ui!Octane!Icons!octane_ui_ico_cnpplus`tga,101',
+                          materials.strings)
             # Pit Stop -> Custom Content -> Highscores.
             self.assertEqual(main.u64(0x5fb0 + 0x118), 0x41d0)
             self.assertEqual((main.u64(0x5988 + 0x110), main.u64(0x5988 + 0x118)), (0x40b0, 0x3f90))
