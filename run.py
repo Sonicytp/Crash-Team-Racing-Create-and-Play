@@ -7,7 +7,8 @@ Same environment variables as run.sh (BB_GAME_DIR, BB_DATA_DIR, BB_USER_DIR, BB_
 BB_FPS, BB_MODS_*, BB_PATCHES_*, BB_CLEAR_SHADER_CACHE, BB_SAVE_LOG, ...). Extra arguments go to
 sacredfire.exe. The in-game restart ends the game with RESTART_CODE and this script starts it
 again (BB_RESTART_EXIT_CODE); `--after PID` (the older BB_RESTART_COMMAND way) waits for the
-previous process to end first. `--cnp-reload`: the new launch after Create and Play content (cnp_reload).
+previous process to end first. Each launch runs in a worker run.py (supervise): Create and Play's
+reload after new content is a new worker, the launcher following the same run.py.
 Works from the MSYS2 CLANG64 Python or a python.org Python.
 """
 import ctypes
@@ -995,39 +996,49 @@ def pump(stream):
         emit(raw.decode('utf-8', errors='replace').replace('\r\n', '\n'))
 
 
-CNP_RELOAD_ARG = '--cnp-reload'
+CNP_RELOAD_ARG = '--cnp-reload'   # a worker for the new launch after Create and Play content: the log goes on
+WORKER_ARG = '--launch-worker'
+CNP_RELAUNCH_CODE = 76            # a worker asks its supervisor for that new launch
 
 
-def cnp_reload(args, start_env):
-    """Create and Play's Restart now, or leaving the Custom Content screen after new content: a whole new
-    launch in a new run.py (this one's environment is its launch's, and the mods are prepared once per
-    launch), the new content with it. This run.py waits for it and passes its output on, so the launcher
-    still follows the game: a run.py that ended at once had the launcher show the game as ended while it
-    was starting again (04/12). BB_QUICK_START=1: that start goes straight to the main menu
-    (src/runtime_quick_start.c)."""
-    global LOG
-    if LOG:
-        LOG.close()   # the new launch goes on in the same log
-        LOG = None
-    # The mod session's lock, else held until this process ends: the new launch prepares its own session and
-    # stopped with "A mod session is already running" while this one waited for it (04/12).
-    import mod_packages
-    mod_packages.release()
-    child = subprocess.Popen([sys.executable, '-X', 'utf8', str(PORT / 'run.py'), CNP_RELOAD_ARG, *args],
-                             env=dict(start_env, BB_QUICK_START='1'), stdin=subprocess.DEVNULL,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=no_console())
-    for raw in iter(child.stdout.readline, b''):
+def supervise(args):
+    """The run.py the launcher starts and follows: each launch is done by a worker run.py (launch_worker), whose
+    output this one passes on and whose exit code it ends with. A worker that ends with CNP_RELAUNCH_CODE (Create
+    and Play's Restart now, or leaving the Custom Content screen after new content) is followed by a new one: the
+    mods prepared again with the new content, and BB_QUICK_START=1 (straight to the main menu,
+    src/runtime_quick_start.c). A launch's preparation (mods, archives read, patches) stays in its worker's memory
+    while the game runs and goes with it; this one holds none. (04/12: the first launch's run.py waited for the
+    reload with all of it, and the reloaded game ran out of memory in a race.)"""
+    env = dict(os.environ)
+    worker_args = args
+    while True:
         try:
-            CONSOLE.write(raw.decode('utf-8', errors='replace').replace('\r\n', '\n'))
-            CONSOLE.flush()
-        except Exception:
-            pass
-    return child.wait()
+            child = subprocess.Popen([sys.executable, '-X', 'utf8', str(PORT / 'run.py'), WORKER_ARG, *worker_args],
+                                     env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, creationflags=no_console())
+        except OSError as error:
+            fail(f'Launch failed: Python could not start run.py ({error})')
+        for raw in iter(child.stdout.readline, b''):
+            try:
+                CONSOLE.write(raw.decode('utf-8', errors='replace').replace('\r\n', '\n'))
+                CONSOLE.flush()
+            except Exception:
+                pass
+        code = child.wait()
+        if code != CNP_RELAUNCH_CODE:
+            return code
+        env = dict(os.environ, BB_QUICK_START='1')
+        worker_args = [CNP_RELOAD_ARG, *args]
 
 
 def main():
-    start_env = dict(os.environ)  # a Create and Play relaunch starts from the environment run.py had
     args = sys.argv[1:]
+    if args[:1] == [WORKER_ARG]:
+        return launch_worker(args[1:])
+    return supervise(args)
+
+
+def launch_worker(args):
     restarted = len(args) >= 2 and args[0] == '--after'
     if restarted:
         wait_for(int(args[1]))
@@ -1040,7 +1051,7 @@ def main():
         with launch_lock.session(Path(os.environ.get('BB_DATA_DIR', PORT))):
             code = launch(args, restarted)
         if code == CNP_RELAUNCH:
-            return cnp_reload(args, start_env)   # the launch lock is let go: the new launch takes it
+            return CNP_RELAUNCH_CODE   # supervise() starts the new launch once this process (its locks) is gone
         return code
     except PermissionError as error:
         # Windows would not let the launch rewrite one of its own files in out/ (seen 20/11 with

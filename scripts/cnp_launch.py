@@ -63,6 +63,10 @@ def start_local_hub(data, hub_url, log=print):
                                      creationflags=no_console())
     except OSError:
         return False
+    # stopped with the launch however it ends: a launch that failed before the game (04/12: the mod session
+    # refused) left it running with nothing to stop it
+    import atexit
+    atexit.register(stop_local_hub)
     for _ in range(30):
         if answers(0.5):
             log(f'Create and Play: started the hub on this PC ({hub_url}, data in {Path(data) / "hub-data"})')
@@ -135,12 +139,16 @@ def start_watcher(env, pid):
 
 
 def stop_watcher(process):
-    global LOCAL_HUB
     if process is not None:
         try:
             process.wait(timeout=8)   # it ends by itself when the game has
         except subprocess.TimeoutExpired:
             process.kill()
+    stop_local_hub()
+
+
+def stop_local_hub():
+    global LOCAL_HUB
     if LOCAL_HUB is not None:
         LOCAL_HUB.terminate()
         try:

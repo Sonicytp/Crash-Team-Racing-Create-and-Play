@@ -34,11 +34,13 @@ int main(void) {
     runtime_quick_start_focus("Scripts.Graph.LoadingScreen_Octane_Idle");
     runtime_quick_start_focus("Scripts.Graph.Octane_Subtitles_Root");
     runtime_quick_start_focus("Scripts.Graph.Octane_StartScreen_Menu_Root");
-    runtime_quick_start_focus("Scripts.Graph.Octane_StartScreen_Menu_PressStart");
+    runtime_quick_start_focus("Scripts.Graph.Octane_StartScreen_Menu_PressStart_Root"); /* longer than the log shows */
     CHECK(!pressed_within(900));                                   /* the title screen's first moment */
     CHECK(pressed_within(400));                                    /* then a press (1 s) */
     CHECK(!pressed_within(3000));                                  /* the next only 4 s later */
-    runtime_quick_start_focus("Scripts.Graph.common_Menu_RightBackground"); /* the main menu */
+    runtime_quick_start_focus("Scripts.Graph.Octane_Some_Other_Screen");   /* unexpected: no more presses */
+    CHECK(!pressed_within(500));
+    runtime_quick_start_focus("Scripts.Graph.common_Menu_RightBackground"); /* the main menu, from any state */
     CHECK(!pressed_within(2000));                                  /* never again */
     runtime_quick_start_focus("Scripts.Graph.Octane_StartScreen_Menu_PressStart");
     CHECK(!pressed_within(1500));                                  /* even back on the title screen */

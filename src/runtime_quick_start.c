@@ -66,10 +66,16 @@ static void set_screen(int next) {
     if (next == DONE) puts("Quick start: on the main menu; the controller is the player's again");
 }
 
+static int starts(const char *graph, const char *prefix) { return !strncmp(graph, prefix, strlen(prefix)); }
+
+/* The title screen's graph by the start of its name: the log prints only 48 characters of it, and an exact
+ * match missed it (04/12: no press there, and the main menu waited out the two minutes). */
 void runtime_quick_start_focus(const char *graph) {
     if (!graph || !runtime_quick_start() || __atomic_load_n(&screen, __ATOMIC_ACQUIRE) == DONE) return;
-    if (!strcmp(graph, "Scripts.Graph.Legal_Root")) set_screen(LEGAL);
-    else if (!strcmp(graph, "Scripts.Graph.Octane_StartScreen_Menu_PressStart")) set_screen(TITLE);
+    if (starts(graph, "Scripts.Graph.Legal_Root")) set_screen(LEGAL);
+    else if (starts(graph, "Scripts.Graph.Octane_StartScreen_Menu_PressStart")) set_screen(TITLE);
+    else if (starts(graph, "Scripts.Graph.common_octane_main_menu") ||
+             starts(graph, "Scripts.Graph.common_Menu_RightBackground")) set_screen(DONE); /* the main menu */
     else if (on_the_way(graph)) return;
     else if (__atomic_load_n(&screen, __ATOMIC_ACQUIRE) == TITLE) set_screen(DONE); /* past the title screen */
     else set_screen(WAITING); /* something unexpected before it: wait for the title screen */
