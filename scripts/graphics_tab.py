@@ -469,17 +469,6 @@ def own_content_level(blob, wireless):
         raise ValueError(f'Octane_MainMenu.igz: {len(icon)} Wireless icon materials')
     icon_path = CONTENT_ICON_PATH if CONTENT_MODE == 'on' else NATIVE_ICON_PATH
     igz.set_u64(icon[0], igz.string_index(icon_path))
-    if CONTENT_MODE == 'on':
-        # The menu's icon textures are loaded as dependencies (its materials file lists each one this way):
-        # the plus texture too, or the material finds no texture of that name and the icon stays empty.
-        name = CONTENT_ICON_FILE.removeprefix('textures/').removesuffix('.igz')
-        deps = igz.fixup('TDEP')
-        raw = deps[3].split(b'\0')[:deps[1] * 2]
-        if name.encode() not in raw[0::2]:
-            raw.extend((name.encode(), ('textures:/' + name + '.igz').encode()))
-            deps[1] += 1
-            deps[3] = b''.join(s + b'\0' for s in raw)
-            deps[4] = (deps[2] + len(deps[3]) + 3) & ~3
     out = igz.build()
     check = Igz(out)
     if (check.strings[check.u64(mine[0])] != content_button.LEVEL or
@@ -487,6 +476,30 @@ def own_content_level(blob, wireless):
             check.string_at(icon[0]) != icon_path):
         raise ValueError('Octane_MainMenu.igz: Wireless level not separated')
     return out
+
+
+# The menu's icon textures are dependencies of its materials file (juice_Octane_MainMenu_materials.igz lists
+# octane_ui_ico_adventure`tga,101 and the others), which the menu loads first: the plus texture is listed there
+# too, as the port's online menus add their own icons (scripts/ranked_ui_assets.py clone_hof_icon_material).
+# Not a dependency of the menu itself: the menu would not open with a texture among its own (04/12).
+ICON_MATERIALS = 'ui/materialinstances/juice_octane_mainmenu_materials.igz'
+
+
+def materials_with_icon(blob):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from igz_file import Igz
+    g = Igz(blob)
+    name = CONTENT_ICON_FILE.removeprefix('textures/').removesuffix('.igz')
+    deps = g.fixup('TDEP')
+    raw = deps[3].split(b'\0')[:deps[1] * 2]
+    if not any(b'octane_ui_ico_adventure' in r for r in raw[0::2]):
+        raise ValueError('juice_Octane_MainMenu_materials.igz: unexpected dependencies')
+    if name.encode() not in raw[0::2]:
+        raw.extend((name.encode(), ('textures:/' + name + '.igz').encode()))
+        deps[1] += 1
+        deps[3] = b''.join(s + b'\0' for s in raw)
+        deps[4] = (deps[2] + len(deps[3]) + 3) & ~3
+    return g.build()
 
 
 def content_icon():
@@ -567,7 +580,8 @@ def build(game, dest, dump, *, asset_transform=None, tracks=None, menus=True):
                         target.write_bytes(archive.read(i))
                     except OSError as error:
                         print(f'Graphics tab: diagnostic copy of {logical} not written ({error})')
-                if (low in CHANGES or low in OPTIONAL or low in WIDGET_RESOURCES) and low not in found:
+                if (low in CHANGES or low in OPTIONAL or low in WIDGET_RESOURCES or low == ICON_MATERIALS) and \
+                        low not in found:
                     found[low] = (archive, i, name)
         files = []
         # graphics_tab=0: no menu of the Options tab or Quit (the engine leaves them alone, so the game's own
@@ -605,7 +619,11 @@ def build(game, dest, dump, *, asset_transform=None, tracks=None, menus=True):
                             logical = logical.replace(content_button.ORIGINAL, content_button.NAME)
                         content_files.append((full, logical, archive.infos[i][1] & ~0xFF,
                                               OPTIONAL[low](source(archive, i, name, low))))
-                    if CONTENT_MODE == 'on':
+                    if CONTENT_MODE == 'on' and ICON_MATERIALS in found:
+                        archive, i, name = found[ICON_MATERIALS]
+                        full, logical = archive.names[i]
+                        content_files.append((full, logical, archive.infos[i][1] & ~0xFF,
+                                              materials_with_icon(source(archive, i, name, ICON_MATERIALS))))
                         content_files.append((CONTENT_ICON_FILE, CONTENT_ICON_FILE, 0, content_icon()))
                     files += content_files
                     print('Graphics tab: Custom Content button in the main menu' +
