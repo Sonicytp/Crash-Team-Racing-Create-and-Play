@@ -38,6 +38,7 @@ typedef struct stat HostStat;
 #define MAX_MOUNTS 16
 #include "runtime_mod_files.h"
 #include "runtime_content_crypt.h"
+#include "runtime_quick_start.h"
 
 typedef struct { int64_t sec, nsec; } GuestTimespec;
 typedef struct {
@@ -831,8 +832,8 @@ static int intro_video(const char *guest) {
 }
 
 static int64_t do_open(const char *guest,int flags,int mode) {
-    if (intro_video(guest) && skip_intro()) {
-        printf("Runtime: open(%s) -> skipped (skip_intro)\n",guest);
+    if (intro_video(guest) && (skip_intro() || runtime_quick_start())) {
+        printf("Runtime: open(%s) -> skipped (%s)\n",guest,skip_intro() ? "skip_intro" : "quick start");
         return -ENOENT;
     }
     if (game_path(guest) && (flags & (3|0x8|0x200|0x400|0x800))) return -EROFS;

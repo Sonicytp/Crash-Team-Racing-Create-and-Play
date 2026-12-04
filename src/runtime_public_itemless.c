@@ -11,6 +11,7 @@
 #include "runtime_ranked.h"
 #include "bb_sha256.h"
 #include "runtime_party_room.h"
+#include "runtime_quick_start.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
@@ -3378,6 +3379,7 @@ static void native_return_focus(void *node, int ancestors) {
             const int was_in_room = guest_room_open;
             if (!ancestors) {
                 note_room_screen(name);
+                runtime_quick_start_focus(name); /* the reload after new content: past the title screen */
                 if (name && !strncmp(name, "Scripts.Graph.Octane_Lobby_", 27)) {
                     if (lobby_graph_back(name, last_lobby_graph)) notify_room_left();
                     snprintf(last_lobby_graph, sizeof last_lobby_graph, "%s", name);

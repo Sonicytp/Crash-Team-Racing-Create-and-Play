@@ -2265,7 +2265,7 @@ void Menu() {
                            "content hub, and upload your own from your mods folder.");
         if (ImGui::Button("Open Custom Content", ImVec2(260.0f * base_scale, 0.0f))) {
             content_screen = true;
-            CnpContent::Shown();
+            CnpContent::Shown(false); // the Insert menu: maybe in a race or a room, so no reload on leaving
         }
     }
     // "Imagen y rendimiento": 4 pestanas arriba (General, Imagen, Juego, Rendimiento); solo se dibuja la elegida.
@@ -3802,7 +3802,7 @@ void UpdateTextInput(SDL_Window* window) {
         if (initialized) {
             if (content_request.exchange(false)) {
                 content_screen = true;
-                CnpContent::Shown();
+                CnpContent::Shown(true); // the main menu's Custom Content button (OpenContent)
             }
             SetOpen(true);
         }

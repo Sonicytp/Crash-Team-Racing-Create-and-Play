@@ -22,6 +22,7 @@
 #define _GNU_SOURCE
 #include "runtime.h"
 #include "gpu/bbgpu.h"
+#include "runtime_quick_start.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1080,6 +1081,7 @@ static void sample(PadData *d) {
     read_inject();
     replay_sample(d);
     d->buttons|=injected.buttons;
+    d->buttons|=runtime_quick_start_buttons(); /* the reload after new content: Cross through the title screen */
     if (injected.touch_side>=0) touch_click(d,injected.touch_side);
     else if ((d->buttons & BTN_TOUCHPAD) && !d->touch_count) touch_click(d,0);
     if (injected.buttons & BTN_L2) d->l2=255;

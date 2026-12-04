@@ -110,8 +110,9 @@ RELAUNCH_MARKER = 'cnp_relaunch'
 
 
 def take_relaunch(data):
-    """True once after the Custom Content screen's Restart now (it writes <data>/cnp_relaunch before the
-    game's own restart): run.py then prepares the whole launch again, so new content is mounted."""
+    """True once after the Custom Content screen's Restart now, or leaving it after new content (it writes
+    <data>/cnp_relaunch before the game's own restart): run.py then prepares the whole launch again, so new
+    content is mounted, and that start goes straight to the main menu (BB_QUICK_START)."""
     marker = Path(data) / RELAUNCH_MARKER
     try:
         marker.unlink()
@@ -142,4 +143,10 @@ def stop_watcher(process):
             process.kill()
     if LOCAL_HUB is not None:
         LOCAL_HUB.terminate()
+        try:
+            # gone before a reload's new launch looks for a hub: one still answering there would be
+            # taken as running, and the session left without one once it ends
+            LOCAL_HUB.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            LOCAL_HUB.kill()
         LOCAL_HUB = None

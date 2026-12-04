@@ -176,6 +176,8 @@ if [[ ${1:-} == --test ]]; then
     out/name-colors-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_cnp.c src/runtime_cnp.c -o out/cnp-test
     out/cnp-test
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_quick_start.c src/runtime_quick_start.c -o out/quick-start-test
+    out/quick-start-test
     "$CC" -std=gnu11 -O2 -g -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -pthread -Isrc tests/test_private_peer.c src/runtime_net_bridge.c src/runtime_net_eos.c -o out/private-peer-test
     out/private-peer-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_ranked.c -o out/ranked-test

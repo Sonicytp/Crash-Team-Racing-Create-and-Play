@@ -20,7 +20,7 @@
 #define IM_ASSERT(x) do { if (!(x)) { std::fprintf(stderr, "IM_ASSERT failed: %s (%s:%d)\n", #x, __FILE__, __LINE__); std::abort(); } } while (0)
 #include "../gpu/shim/cnp_content.cpp"
 
-extern "C" void runtime_restart(void) {}
+extern "C" void runtime_restart(void) { std::puts("restart asked"); }
 namespace BbOverlay {
 ImFont* render_display = nullptr;
 ImFont* render_comic = nullptr;
@@ -216,13 +216,32 @@ int main(int argc, char** argv) {
     ImGuiStyle& s = ImGui::GetStyle();
     s.WindowRounding = 12.0f; s.FrameRounding = 6.0f; s.ChildRounding = 8.0f; s.WindowPadding = ImVec2(16, 12);
     s.FramePadding = ImVec2(10, 5); s.ItemSpacing = ImVec2(10, 7);
-    CnpContent::Shown();
+    CnpContent::Shown(true);
     for (int i = 0; i < 600 && !(i > 20 && Idle()); ++i) Frames(1, 50);
     Frames(3, 300);
     for (int i = 0; i < 200 && !Idle(); ++i) Frames(1, 50);
     Frames(2, 10);
     std::string base = argv[2];
     Save((base + "-browse.ppm").c_str());
+    // Something installed: Back now adds it (the bottom bar says so), and Back shows the reload screen.
+    {
+        std::scoped_lock lock{CnpContent::state_mutex};
+        CnpContent::st.restart_pending = CnpContent::st.content_changed = true;
+    }
+    Frames(2, 10);
+    Save((base + "-installed.ppm").c_str());
+    io.AddKeyEvent(ImGuiKey_Backspace, true); // Back (the gamepad's needs a gamepad backend)
+    Frames(1, 10);
+    io.AddKeyEvent(ImGuiKey_Backspace, false);
+    Frames(2, 10);
+    Save((base + "-reload.ppm").c_str());
+    Frames(4, 10); // the restart is asked once the screen has been shown
+    {
+        std::scoped_lock lock{CnpContent::state_mutex};
+        CnpContent::st.restart_pending = CnpContent::st.content_changed = false;
+    }
+    CnpContent::reload_frames = -1;
+    Frames(2, 10);
     // A card's details: the first card.
     {
         std::scoped_lock lock{CnpContent::state_mutex};

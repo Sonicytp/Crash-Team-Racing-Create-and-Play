@@ -7,7 +7,7 @@ Same environment variables as run.sh (BB_GAME_DIR, BB_DATA_DIR, BB_USER_DIR, BB_
 BB_FPS, BB_MODS_*, BB_PATCHES_*, BB_CLEAR_SHADER_CACHE, BB_SAVE_LOG, ...). Extra arguments go to
 sacredfire.exe. The in-game restart ends the game with RESTART_CODE and this script starts it
 again (BB_RESTART_EXIT_CODE); `--after PID` (the older BB_RESTART_COMMAND way) waits for the
-previous process to end first.
+previous process to end first. `--cnp-reload`: the new launch after Create and Play content (cnp_reload).
 Works from the MSYS2 CLANG64 Python or a python.org Python.
 """
 import ctypes
@@ -995,6 +995,32 @@ def pump(stream):
         emit(raw.decode('utf-8', errors='replace').replace('\r\n', '\n'))
 
 
+CNP_RELOAD_ARG = '--cnp-reload'
+
+
+def cnp_reload(args, start_env):
+    """Create and Play's Restart now, or leaving the Custom Content screen after new content: a whole new
+    launch in a new run.py (this one's environment is its launch's, and the mods are prepared once per
+    launch), the new content with it. This run.py waits for it and passes its output on, so the launcher
+    still follows the game: a run.py that ended at once had the launcher show the game as ended while it
+    was starting again (04/12). BB_QUICK_START=1: that start goes straight to the main menu
+    (src/runtime_quick_start.c)."""
+    global LOG
+    if LOG:
+        LOG.close()   # the new launch goes on in the same log
+        LOG = None
+    child = subprocess.Popen([sys.executable, '-X', 'utf8', str(PORT / 'run.py'), CNP_RELOAD_ARG, *args],
+                             env=dict(start_env, BB_QUICK_START='1'), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=no_console())
+    for raw in iter(child.stdout.readline, b''):
+        try:
+            CONSOLE.write(raw.decode('utf-8', errors='replace').replace('\r\n', '\n'))
+            CONSOLE.flush()
+        except Exception:
+            pass
+    return child.wait()
+
+
 def main():
     start_env = dict(os.environ)  # a Create and Play relaunch starts from the environment run.py had
     args = sys.argv[1:]
@@ -1002,16 +1028,15 @@ def main():
     if restarted:
         wait_for(int(args[1]))
         args = args[2:]
+    elif args[:1] == [CNP_RELOAD_ARG]:
+        restarted = True   # the log goes on
+        args = args[1:]
     os.chdir(PORT)  # as run.sh: relative paths are from the port
     try:
         with launch_lock.session(Path(os.environ.get('BB_DATA_DIR', PORT))):
             code = launch(args, restarted)
         if code == CNP_RELAUNCH:
-            # Create and Play's Restart now: a whole new launch in a new process, which waits for this one
-            # to end (its mod session lock with it) and prepares the mods again, the new content with them.
-            subprocess.Popen([sys.executable, '-X', 'utf8', str(PORT / 'run.py'), '--after', str(os.getpid()), *args],
-                             env=start_env, stdin=subprocess.DEVNULL, creationflags=no_console())
-            return 0
+            return cnp_reload(args, start_env)   # the launch lock is let go: the new launch takes it
         return code
     except PermissionError as error:
         # Windows would not let the launch rewrite one of its own files in out/ (seen 20/11 with

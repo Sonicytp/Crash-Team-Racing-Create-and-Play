@@ -405,6 +405,7 @@ struct State {
     bool message_error = false;
     std::chrono::steady_clock::time_point message_at{};
     bool restart_pending = false;
+    bool content_changed = false; // installed, removed or ready to play from the cloud: Back reloads the game
     std::string last_upload_id;
     std::map<std::string, Thumb> thumbs;
 } st;
@@ -755,13 +756,22 @@ void RequestList() {
     needs_list = false;
 }
 
+// The page came from the main menu's Custom Content button: leaving it after content changed reloads the
+// game there (the Insert menu's way in can be open in a race or a room, where only Restart now does).
+std::atomic<bool> from_main_menu{false};
+// Back while an action still runs: the page is left (or the game reloaded) once it is done.
+bool leaving = false;
+// The reload screen: >= 0 while it is up, counting frames; the restart once it has been seen.
+int reload_frames = -1;
+
 void AfterChange(const Json& r, const char* verb) {
     std::string text = std::string(verb) + " " + r.str("name", "content") + ".";
-    if (r.flag("restart")) text += " Restart the game to use it.";
+    if (r.flag("restart"))
+        text += from_main_menu ? " It is added to the game when you leave this page." : " Restart the game to use it.";
     if (const std::string warning = r.str("warning"); !warning.empty()) text += "  " + warning;
     {
         std::scoped_lock lock{state_mutex};
-        if (r.flag("restart")) st.restart_pending = true;
+        if (r.flag("restart")) st.restart_pending = st.content_changed = true;
     }
     SetMessage(text, false);
     needs_list = true;
@@ -941,6 +951,29 @@ void Backdrop(ImDrawList* dl, ImVec2 a, ImVec2 b, const Plan& plan, float time) 
     for (float y = a.y - step; y < b.y + step; y += step * 0.62f, ++row)
         for (float x = a.x - step + ((row & 1) ? step * 0.5f : 0.0f) + drift; x < b.x + step; x += step)
             Wrench(dl, ImVec2(x, y), plan.S(54.0f), -0.62f, IM_COL32(255, 255, 255, 30), plan.S(4.0f));
+}
+
+/// Leaving after new content: the game restarts to load it (its window closes for a moment) and comes back
+/// on the main menu by itself.
+void ReloadScreen(ImDrawList* dl, const Plan& plan, const Fonts& f, float time) {
+    const ImVec2 a = plan.P(330, 340), b = plan.P(1590, 740);
+    dl->AddRectFilled(ImVec2(a.x + plan.S(12), a.y + plan.S(14)), ImVec2(b.x + plan.S(12), b.y + plan.S(14)), kCardShadow,
+                      plan.S(30));
+    dl->AddRectFilled(a, b, kCardTop, plan.S(30));
+    dl->AddRect(a, b, kOrange, plan.S(30), 0, plan.S(6));
+    auto centred = [&](ImFont* font, float size, float y, ImU32 color, const std::string& text, bool shadow) {
+        const ImVec2 t = Measure(font, plan.S(size), text);
+        const ImVec2 at((a.x + b.x - t.x) * 0.5f, plan.P(0, y).y);
+        if (shadow) ShadowText(dl, font, plan.S(size), at, color, kCardEdge, plan.S(4), text, 0.2f);
+        else Text(dl, font, plan.S(size), at, color, text, 0.2f);
+    };
+    centred(f.display, 64, 392, kWhite, "ADDING YOUR NEW CONTENT", true);
+    for (int i = 0; i < 3; ++i) {
+        const float glow = 0.5f + 0.5f * std::sin(time * 6.0f - float(i) * 0.9f);
+        dl->AddCircleFilled(plan.P(900.0f + float(i) * 60.0f, 520), plan.S(14.0f + 6.0f * glow), Fade(kOrange, 0.45f + 0.55f * glow));
+    }
+    centred(f.display, 28, 584, kWhite, "THE GAME RESTARTS TO LOAD IT AND COMES BACK ON THE MAIN MENU.", false);
+    centred(f.display, 24, 640, IM_COL32(255, 214, 160, 255), "THE WINDOW CLOSES FOR A FEW SECONDS. NOTHING TO PRESS.", false);
 }
 
 /// A blue button of the header (Upload Custom Content, Settings): orange text, dark edge; a glow when chosen.
@@ -1477,7 +1510,9 @@ void CodePopup(float scale) {
 
 } // namespace
 
-void Shown() {
+void Shown(bool main_menu) {
+    from_main_menu = main_menu;
+    leaving = false;
     const auto now = std::chrono::steady_clock::now();
     if (shown_at == std::chrono::steady_clock::time_point{} || now - shown_at > std::chrono::minutes(2)) {
         RefreshStatus();
@@ -1513,7 +1548,7 @@ bool Draw(float scale) {
         ImGui::End();
         return true;
     }
-    bool busy, listing, online, status_known, restart_pending;
+    bool busy, listing, online, status_known, restart_pending, content_changed;
     std::string account, hub_error, list_error, busy_text, message;
     bool message_error;
     int total, progress;
@@ -1526,6 +1561,7 @@ bool Draw(float scale) {
         online = st.online;
         status_known = st.status_known;
         restart_pending = st.restart_pending;
+        content_changed = st.content_changed;
         account = st.account;
         hub_error = st.hub_error;
         list_error = st.list_error;
@@ -1551,6 +1587,25 @@ bool Draw(float scale) {
     const float pulse = 0.5f + 0.5f * std::sin(time * 5.0f);
     const ImVec2 view_a = vp->Pos, view_b(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
     Backdrop(dl, view_a, view_b, plan, time);
+
+    // Leaving after content changed (from the main menu): the reload screen, then the restart. run.py prepares
+    // the launch again with the new content, and that start goes straight to the main menu
+    // (BB_QUICK_START, src/runtime_quick_start.c).
+    const bool reload_on_leave = from_main_menu && content_changed;
+    if (leaving && !busy) {
+        leaving = false;
+        if (!reload_on_leave) {
+            ImGui::End();
+            return false;
+        }
+        reload_frames = 0;
+    }
+    if (reload_frames >= 0) {
+        ReloadScreen(dl, plan, f, time);
+        if (++reload_frames > 4) RestartNow(); // drawn and shown first: the process ends there
+        ImGui::End();
+        return true;
+    }
 
     // Input first (the drawing below shows where the choice is). Not while a popup is up: it has its own.
     bool close = false;
@@ -1675,7 +1730,10 @@ bool Draw(float scale) {
         }
         dl->AddRect(sa, sb, busy ? kOrange : message_error ? IM_COL32(255, 90, 80, 255) : IM_COL32(90, 220, 120, 255),
                     plan.S(21), 0, plan.S(3));
-        const std::string text = Fit(ImGui::GetFont(), plan.S(20), busy ? busy_text + "..." : message, sb.x - sa.x - plan.S(40));
+        const std::string shown = !busy ? message
+                                  : leaving ? busy_text + "... You leave this page when it is done (Back again: leave now)."
+                                            : busy_text + "...";
+        const std::string text = Fit(ImGui::GetFont(), plan.S(20), shown, sb.x - sa.x - plan.S(40));
         const ImVec2 t = Measure(ImGui::GetFont(), plan.S(20), text);
         Text(dl, ImGui::GetFont(), plan.S(20), ImVec2((sa.x + sb.x - t.x) * 0.5f, (sa.y + sb.y - t.y) * 0.5f), kWhite, text);
     }
@@ -1690,12 +1748,15 @@ bool Draw(float scale) {
     char scroll[48];
     std::snprintf(scroll, sizeof scroll, "L1/R1 SCROLL (%d/%d)", std::min(page, pages), pages);
     std::vector<Prompt> prompts;
-    if (restart_pending) prompts.push_back({true, Pad::Options, "RESTART NOW", IM_COL32(214, 86, 0, 255), 5});
+    if (restart_pending && !reload_on_leave)
+        prompts.push_back({true, Pad::Options, "RESTART NOW", IM_COL32(214, 86, 0, 255), 5});
     prompts.push_back({true, Pad::Triangle, "QUIT GAME", kBarText, 4});
     prompts.push_back({true, Pad::Square, "REFRESH", kBarText, 1});
     prompts.push_back({true, Pad::Cross, "SELECT", kBarText, 2});
     prompts.push_back({false, Pad::Cross, scroll, kBarText, 0});
-    prompts.push_back({true, Pad::Circle, "BACK", kBarText, 3});
+    prompts.push_back({true, Pad::Circle,
+                       leaving ? "LEAVE NOW" : reload_on_leave ? "BACK + ADD CONTENT" : "BACK",
+                       reload_on_leave && !leaving ? IM_COL32(214, 86, 0, 255) : kBarText, 3});
     const float glyph_r = plan.S(17), gap = plan.S(10), spacing = plan.S(40), text_size = plan.S(29);
     float width = 0.0f;
     for (const Prompt& p : prompts)
@@ -1751,7 +1812,12 @@ bool Draw(float scale) {
             SetMessage("An empty slot: upload your own content with Upload Custom Content.", false);
         }
         break;
-    case 3: close = true; break;
+    case 3:
+        if (!reload_on_leave && !(from_main_menu && busy)) close = true;
+        else if (!busy) reload_frames = 0;
+        else if (leaving) close = true; // Back again: leave now, the content is there from the next start
+        else leaving = true;            // when the action is done (an install: the reload with it)
+        break;
     case 4: open_quit = true; break;
     case 5:
         if (!busy) RestartNow();

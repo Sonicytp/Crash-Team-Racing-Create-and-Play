@@ -13,12 +13,14 @@ class RuntimeModFileTests(unittest.TestCase):
         cls.binary=cls.folder/('runtime-files.exe' if os.name=='nt' else 'runtime-files')
         result=subprocess.run([compiler,'-std=gnu11','-ffunction-sections','-fdata-sections',
             str(ROOT/'tests/runtime_mod_files.c'),str(ROOT/'src/runtime_content_crypt.c'),
+            str(ROOT/'src/runtime_quick_start.c'),
             '-Wl,--gc-sections','-pthread',*(['-static'] if os.name=='nt' else []),'-o',str(cls.binary)],capture_output=True,text=True)
         if result.returncode:raise AssertionError(result.stderr)
     @classmethod
     def tearDownClass(cls):cls.temp.cleanup()
     def test_intro_setting_and_graphics_archive_gate(self):
-        for skip in (0,1):
+        # skip_intro=1, or the reload after Create and Play content (BB_QUICK_START=1), skips the logo videos
+        for skip,quick in ((0,0),(1,0),(0,1)):
             with tempfile.TemporaryDirectory(dir=self.folder) as tmp:
                 root=Path(tmp);game=root/'game';game.mkdir();(game/'archives').mkdir()
                 user=root/'user';user.mkdir()
@@ -28,10 +30,12 @@ class RuntimeModFileTests(unittest.TestCase):
                 overlay=root/'menus.pak';overlay.write_text('MENUS')
                 config=root/'bbport.ini';config.write_text(f'skip_intro={skip}\n')
                 env=os.environ.copy()
-                for key in ('BB_MOD_FILE_MAP','BB_MOD_FILE_DIRS','BB_ARCHIVE_PATCHES','BB_PRIVATE_ARCHIVE_PATCHES'):
+                for key in ('BB_MOD_FILE_MAP','BB_MOD_FILE_DIRS','BB_ARCHIVE_PATCHES','BB_PRIVATE_ARCHIVE_PATCHES',
+                            'BB_QUICK_START'):
                     env.pop(key,None)
                 env.update(BB_CONFIG=str(config),BB_GRAPHICS_TAB_ARCHIVE=str(overlay))
-                result=subprocess.run([str(self.binary),str(game),str(user),'menus-on' if skip else 'menus-off'],
+                if quick:env['BB_QUICK_START']='1'
+                result=subprocess.run([str(self.binary),str(game),str(user),'menus-on' if skip or quick else 'menus-off'],
                                       env=env,capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
     def test_large_archive_patch(self):
