@@ -1009,6 +1009,10 @@ def cnp_reload(args, start_env):
     if LOG:
         LOG.close()   # the new launch goes on in the same log
         LOG = None
+    # The mod session's lock, else held until this process ends: the new launch prepares its own session and
+    # stopped with "A mod session is already running" while this one waited for it (04/12).
+    import mod_packages
+    mod_packages.release()
     child = subprocess.Popen([sys.executable, '-X', 'utf8', str(PORT / 'run.py'), CNP_RELOAD_ARG, *args],
                              env=dict(start_env, BB_QUICK_START='1'), stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=no_console())

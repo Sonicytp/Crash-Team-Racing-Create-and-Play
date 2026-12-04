@@ -7,6 +7,7 @@ from mod_components import copy_tree,save_json,apply_shader,under
 from mod_library import scan,PREFIX
 from mod_session import launch_lock,adopt_mod_profile
 ACTIVE=None
+LOCK=None   # the mod session's lock while a session is prepared (release)
 
 @lru_cache(maxsize=8)
 def engine_features(executable,digest):
@@ -78,8 +79,16 @@ def finish(code):
     session,state=ACTIVE
     save_json(session/'result.json',{'exit_code':code})
 
+def release():
+    """Lets the mod session's lock go now; otherwise when the process ends. Create and Play's reload starts a
+    whole new launch while this process waits for it (run.py cnp_reload): that launch prepares its own session."""
+    global ACTIVE,LOCK
+    lock,LOCK=LOCK,None
+    ACTIVE=None
+    if lock is not None:lock.__exit__(None,None,None)
+
 def prepare(port,data,environment,game,config,prepare_only=False,log=print):
-    global ACTIVE
+    global ACTIVE,LOCK
     from patches import external_patches,external_selection,read_settings
     import mods
     import mod_content as nx
@@ -168,7 +177,7 @@ def prepare(port,data,environment,game,config,prepare_only=False,log=print):
         mod_file_paths.configure(environment)
         log('OCTR mod session: '+', '.join(names)+' at '+str(plan['selection_settings'].get('output_res')))
         log('Mod session (settings, logs, shader cache): '+str(session)+'; saves and trophies: '+str(progress))
-        ACTIVE=(session,state);atexit.register(lock.__exit__,None,None,None)
+        ACTIVE=(session,state);LOCK=lock;atexit.register(release)
         return plan['game'],str(ini)
     except BaseException:
         lock.__exit__(*sys.exc_info());raise
