@@ -1139,6 +1139,12 @@ def launch(args, restarted=False):
     # the player's bbport.ini.
     if not Path(config).exists() and (PORT / 'bbport.default.ini').is_file():
         shutil.copyfile(PORT / 'bbport.default.ini', config)
+    # bbport.ini lzma_cache_mb: the archive decoder's RAM budget (BB_LZMA_CACHE_MB, src/runtime_lzma.c) however the
+    # launcher was started; a value set outside it still wins. (04/12: a PC that ran out of memory on tracks had it
+    # only in a start script, and the launcher opened from elsewhere went without it.)
+    cache_mb = ini_value(config, 'lzma_cache_mb')
+    if cache_mb and cache_mb.isdigit() and not env.get('BB_LZMA_CACHE_MB'):
+        env['BB_LZMA_CACHE_MB'] = cache_mb
 
     if 'BB_LANGUAGE' not in env:
         try:
