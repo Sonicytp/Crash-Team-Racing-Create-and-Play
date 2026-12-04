@@ -397,7 +397,12 @@ class Hub:
         with tempfile.TemporaryDirectory(dir=self.data / 'incoming') as temporary:
             named = Path(temporary) / (re.sub(r'[^A-Za-z0-9 _.-]', '', draft['name'])[:60].strip() or 'package')
             named = named.with_suffix('.zip')
-            os.link(incoming, named) if hasattr(os, 'link') else shutil.copy2(incoming, named)
+            try:
+                os.link(incoming, named)
+            except (OSError, AttributeError, NotImplementedError):
+                # exFAT and FAT32 drives have no hard links (23/12: "internal error" on every upload of a
+                # hub on such a drive): a copy, removed with the folder.
+                shutil.copy2(incoming, named)
             found = self.classify.inspect(named)
         if found['problems']:
             raise ApiError(400, 'the package could not be read: ' + '; '.join(found['problems'])[:300])
