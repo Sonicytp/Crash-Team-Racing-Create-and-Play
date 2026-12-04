@@ -14,7 +14,7 @@ import struct
 from igz_file import Igz, unpack_offsets
 
 ORIGINAL = 'Octane_Button_Open_Level'
-NAME = 'Octane_Bbport_Content_Level'
+NAME = 'Octane_Bbport_Cont_Level'  # the original's length, as Quit's was
 SOURCE = f'vsc/common/ui/octane_buttons/{ORIGINAL.lower()}.igz'
 LEVEL = 'Octane/Octane_CnpContent0/Octane_CnpContent0'
 

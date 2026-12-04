@@ -326,21 +326,47 @@ def same_length(old, new):
 
 
 def content_labels(label, hint):
-    """ui/Octane_MainMenu_<lang>.lng: Wireless's label and hint (the strings after and before its key in
-    the table), any length: only the one entry that uses each string is pointed at the new text."""
+    """ui/Octane_MainMenu_<lang>.lng: Wireless's label and hint (the strings after and before its key in the
+    table). The game takes a text table only with its string table the size it was (as relabel and the Quit
+    labels keep it): the three strings hint, key and label are written again in the same bytes, the hint
+    padded with spaces, so "Custom Content" fits where "Wireless" was and nothing after them moves."""
     def patch(data):
+        k = data.find(CONTENT_KEY.encode() + b'\0')
+        if k < 0 or data.count(CONTENT_KEY.encode() + b'\0') != 1:
+            raise ValueError('Wireless label not found')
+        key = CONTENT_KEY.encode()
+        l_start = k + len(key) + 1
+        l_end = data.index(b'\0', l_start)
+        room = l_end
+        while data[room] == 0:
+            room += 1
+        h_end = k
+        while data[h_end - 1] == 0:
+            h_end -= 1
+        h_start = data.rfind(b'\0', 0, h_end) + 1
+        if h_start % 2 or k % 2 or l_start % 2 or room % 2:
+            raise ValueError('unexpected string alignment')
+        label_part = label.encode('utf-8') + b'\0'
+        label_part += b'\0' * (len(label_part) % 2)
+        key_part = key + b'\0' + b'\0' * ((len(key) + 1) % 2)
+        hint_room = (room - h_start) - len(key_part) - len(label_part)
+        text = hint.encode('utf-8')
+        if hint_room < len(text) + 1 or hint_room % 2:
+            raise ValueError(f'{label!r} and its hint do not fit')
+        hint_part = text + b' ' * (hint_room - 1 - len(text)) + b'\0'
+        region = hint_part + key_part + label_part
+        assert len(region) == room - h_start
+        out = data[:h_start] + region + data[room:]
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from igz_file import Igz
-        igz = Igz(data)
-        if igz.strings.count(CONTENT_KEY) != 1:
-            raise ValueError('Wireless label not found')
-        k = igz.strings.index(CONTENT_KEY)
-        for index, text in ((k - 1, hint), (k + 1, label)):
-            sites = [s for s in igz.sites['RSTT'] if igz.u64(s) == index]
-            if len(sites) != 1:
-                raise ValueError(f'Wireless text {index}: {len(sites)} references')
-            igz.set_u64(sites[0], igz.string_index(text))
-        return igz.build()
+        before, after = Igz(data), Igz(out)
+        i = before.strings.index(CONTENT_KEY)
+        if (len(after.strings) != len(before.strings) or after.strings[i] != CONTENT_KEY or
+                after.strings[i + 1] != label or after.strings[i - 1].rstrip() != hint or
+                [s for j, s in enumerate(after.strings) if j not in (i - 1, i + 1)] !=
+                [s for j, s in enumerate(before.strings) if j not in (i - 1, i + 1)]):
+            raise ValueError('text table not rewritten in place')
+        return out
     return patch
 
 
