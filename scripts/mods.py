@@ -252,7 +252,16 @@ def main():
         else:
             for name in selected(args.mods_dir, args.config):
                 layers.append((name, args.mods_dir / name))
-    print(build_overlay(args.game, args.out, layers, content))
+    try:
+        print(build_overlay(args.game, args.out, layers, content))
+    except OSError as error:
+        if layers:
+            raise
+        # Only the port's tracks, on a drive without links of any kind (exFAT, FAT32: no symbolic links,
+        # junctions or hard links): the runtime serves their files itself (BB_CONTENT_FILES from run.py,
+        # src/runtime_file.c), so the game starts from its own folder.
+        print(f'Tracks: served by the game itself (this drive cannot link files: {error})', file=sys.stderr)
+        print(args.game.resolve())
 
 
 if __name__ == '__main__':

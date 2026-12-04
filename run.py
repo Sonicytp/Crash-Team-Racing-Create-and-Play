@@ -213,6 +213,13 @@ def run_python(script, *args, capture=False, check=True):
     if not capture and result.stdout:
         emit(result.stdout)
     if check and result.returncode:
+        # The script's own message went to the launcher's window; last_run.log names the step.
+        if LOG:
+            try:
+                LOG.write(f'{script} stopped with code {result.returncode}\n')
+                LOG.flush()
+            except Exception:
+                pass
         sys.exit(result.returncode)
     return result if capture else None
 
