@@ -10,10 +10,13 @@ from mod_library import folder as package_folder,entries as zip_entries
 from mod_components import sha,sha_bytes,under,regular_tree,snapshot,read_ini,save_json
 
 def engine(root):
-    """The game executable: bin/sacredfire.exe on Windows; on Linux bin/sacredfire in a packaged
-    build (BB_PREBUILT, the AppImage), else build.sh's out/sacredfire; the first that exists."""
+    """The game executable: bin/sacredfire.exe on Windows (the package), else build.sh's out/sacredfire.exe
+    (a source build: Create and Play's own); on Linux bin/sacredfire in a packaged build (BB_PREBUILT,
+    the AppImage), else build.sh's out/sacredfire; the first that exists."""
     root=Path(root)
-    if os.name=='nt':return root/'bin/sacredfire.exe'
+    if os.name=='nt':
+        return next((root/n for n in ('bin/sacredfire.exe','out/sacredfire.exe') if (root/n).is_file()),
+                    root/'bin/sacredfire.exe')
     names=['bin/sacredfire','out/sacredfire'] if os.environ.get('BB_PREBUILT') else ['out/sacredfire','bin/sacredfire']
     return next((root/n for n in names+['bin/sacredfire.exe'] if (root/n).is_file()),root/names[0])
 
