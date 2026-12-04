@@ -311,6 +311,10 @@ CONTENT_ICON_FILE = 'textures/GuiStandard_diffuse,textures@!ui!Octane!Icons!octa
 CONTENT_ICON_NAME = 'data/Octane/textures/ui/Octane/Icons/octane_ui_ico_cnpplus.tga'
 CONTENT_ICON_PATH = 'textures:\\ui\\Octane\\Icons\\octane_ui_ico_cnpplus.tga'
 NATIVE_ICON_PATH = 'textures:\\ui\\Octane\\Icons\\octane_ui_ico_adventure.tga'
+# bbport.ini cnp_menu_button: on (the default), noicon (the button with the Adventure icon, no plus texture)
+# or off (the game's own main menu): a way to tell which part of the button a game does not take.
+CONTENT_MODES = ('on', 'noicon', 'off')
+CONTENT_MODE = 'on'
 
 
 def same_length(old, new):
@@ -437,12 +441,13 @@ def own_content_level(blob, wireless):
             owner(s)[1] == 'CGuiMaterial' and s - owner(s)[0] == 0x88]
     if len(icon) != 1:
         raise ValueError(f'Octane_MainMenu.igz: {len(icon)} Wireless icon materials')
-    igz.set_u64(icon[0], igz.string_index(CONTENT_ICON_PATH))
+    icon_path = CONTENT_ICON_PATH if CONTENT_MODE == 'on' else NATIVE_ICON_PATH
+    igz.set_u64(icon[0], igz.string_index(icon_path))
     out = igz.build()
     check = Igz(out)
     if (check.strings[check.u64(mine[0])] != content_button.LEVEL or
             sum(check.u64(s) == k for s in check.sites['RSTT']) != others or
-            check.string_at(icon[0]) != CONTENT_ICON_PATH):
+            check.string_at(icon[0]) != icon_path):
         raise ValueError('Octane_MainMenu.igz: Wireless level not separated')
     return out
 
@@ -550,7 +555,9 @@ def build(game, dest, dump, *, asset_transform=None, tracks=None, menus=True):
             content_required = {name for name in OPTIONAL if not name.endswith('.lng')}
             content_required.update(f'ui/octane_mainmenu_{lang}.lng' for lang in LABELS
                                     if f'ui/octane_options_menu_{lang}.lng' in found)
-            if content_required <= set(found):
+            if CONTENT_MODE == 'off':
+                print('Graphics tab: no Custom Content button (cnp_menu_button=off): the game\'s own main menu')
+            elif content_required <= set(found):
                 try:
                     content_files = []
                     for low in sorted(content_required):
@@ -561,9 +568,11 @@ def build(game, dest, dump, *, asset_transform=None, tracks=None, menus=True):
                             logical = logical.replace(content_button.ORIGINAL, content_button.NAME)
                         content_files.append((full, logical, archive.infos[i][1] & ~0xFF,
                                               OPTIONAL[low](source(archive, i, name, low))))
-                    content_files.append((CONTENT_ICON_FILE, CONTENT_ICON_FILE, 0, content_icon()))
+                    if CONTENT_MODE == 'on':
+                        content_files.append((CONTENT_ICON_FILE, CONTENT_ICON_FILE, 0, content_icon()))
                     files += content_files
-                    print('Graphics tab: Custom Content button in the main menu')
+                    print('Graphics tab: Custom Content button in the main menu' +
+                          ('' if CONTENT_MODE == 'on' else ' (Adventure icon: cnp_menu_button=noicon)'))
                 except (ValueError, KeyError, IndexError, struct.error, ImportError, OSError) as error:
                     print(f'Graphics tab: no Custom Content button ({type(error).__name__}: {error})')
             else:
@@ -601,6 +610,17 @@ def enabled(settings):
     return True
 
 
+def setting(settings, name, default=''):
+    """A bbport.ini value (the last one wins, as the game reads it)."""
+    value = default
+    if settings and Path(settings).is_file():
+        for line in Path(settings).read_text(encoding='utf-8', errors='replace').splitlines():
+            key, sep, v = line.partition('=')
+            if sep and key.strip() == name:
+                value = v.strip()
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('game', type=Path)
@@ -629,6 +649,11 @@ def main():
          'game_fixes.py', 'assets/cnp_plus_icon.png'))
         + track_content.digest().encode()).hexdigest()[:16]
     menus = enabled(args.settings)
+    global CONTENT_MODE
+    CONTENT_MODE = setting(args.settings, 'cnp_menu_button', 'on').lower()
+    if CONTENT_MODE not in CONTENT_MODES:
+        CONTENT_MODE = 'on'
+    digest += '' if CONTENT_MODE == 'on' else '-cnp' + CONTENT_MODE
     dest = folder / f'update3-{digest}-{stamp}{"" if menus else "-tracks"}.pak'
     try:
         if not dest.is_file():
