@@ -143,6 +143,7 @@ PYTHON=prepare_test
                         self.assertEqual(graph.u32(entry + 8), graphics_tab.fnv1a(graph.string_at(entry)))
             self.assertEqual(graph.u64(0x1d78 + 0x18), content_button.LOAD_MAP)
             self.assertEqual(graph.u64(0x1d78 + 0x20), content_button.LOAD_MAP)
+            self.assertEqual(graph.u64(content_button.LOAD_MAP + content_button.NEXT), content_button.RESTORE)
             for language, label in graphics_tab.LABELS.items():
                 key = f'ui/octane_options_menu_{language}.lng'
                 if key not in files:

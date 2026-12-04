@@ -21,7 +21,9 @@ LEVEL = 'Octane/Octane_CnpContent0/Octane_CnpContent0'
 # The native graph's nodes (the same offsets scripts/quit_confirmation.py checks).
 CHEAT_TEST = 0x1d78        # igVscTestBoolNode reached by the button press: (cheats on, cheats off)
 NATIVE_BRANCHES = (0xfb0, 0x1098)
-LOAD_MAP = 0x17f8          # igVscCppActionNode: load the button's level
+LOAD_MAP = 0x17f8          # igVscCppActionNode: load the button's level (nothing after it)
+RESTORE = 0x1bf8           # igVscCppActionNode: enable the controls again, then open the button's gate
+NEXT = 0x28                # an action node's next node
 
 
 def graph(blob):
@@ -37,6 +39,14 @@ def graph(blob):
     # Both branches load the marker map: no cheat warning, no fade, no locked controls.
     g.set_u64(CHEAT_TEST + 0x18, LOAD_MAP)
     g.set_u64(CHEAT_TEST + 0x20, LOAD_MAP)
+    # The press disables the menu's controls first (0x1d10); a level that loads takes the menu away, but the
+    # marker map opens the Custom Content screen over it and the menu stays: after "load map" the controls
+    # come back and the button's gate opens (what the native dialog's Back does), or the menu stays frozen.
+    if objects.get(RESTORE) != 'igVscCppActionNode' or g.u64(LOAD_MAP + NEXT) != 0 or \
+            g.u64(RESTORE + NEXT) != 0x1c58 or LOAD_MAP + NEXT in g.sites['ROFS']:
+        raise ValueError('unexpected native Open Level control restoration')
+    g.set_u64(LOAD_MAP + NEXT, RESTORE)
+    g.add_site('ROFS', LOAD_MAP + NEXT)
     g.strings = [s.replace(ORIGINAL, NAME) for s in g.strings]
     # Renamed exports need matching hashes for the native graph metadata lookup.
     from graphics_tab import fnv1a
