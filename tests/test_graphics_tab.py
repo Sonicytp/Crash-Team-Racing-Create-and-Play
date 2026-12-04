@@ -1,4 +1,4 @@
-"""Graphics/Quit menu checks; BB_TEST_GAME enables tests against a local 1.21 edition."""
+"""Graphics tab and Custom Content menu checks; BB_TEST_GAME enables tests against a local 1.21 edition."""
 from paths import ROOT
 import contextlib
 import io
@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 import graphics_tab
-import quit_confirmation
+import content_button
 from igz_file import Igz
 from prepare import parse_self
 
@@ -46,7 +46,7 @@ class GraphicsCacheTests(unittest.TestCase):
                 read = Path.read_bytes
                 def changed(path):
                     data = read(path)
-                    return data + b'\n# changed helper' if path.name == 'quit_confirmation.py' else data
+                    return data + b'\n# changed helper' if path.name == 'content_button.py' else data
                 with mock.patch.object(Path, 'read_bytes', changed):
                     invoke()
                 self.assertEqual(len(made), 2)
@@ -67,12 +67,17 @@ class GraphicsTabTests(unittest.TestCase):
     def test_arabic_menu_labels_are_localized_and_fit_original_slots(self):
         import unicodedata
         self.assertEqual(unicodedata.normalize('NFKC', graphics_tab.LABELS['ar']), 'الرسوميات')
-        label, hint = graphics_tab.QUIT_LABELS['ar']
-        self.assertEqual(unicodedata.normalize('NFKC', label), 'خروج')
-        self.assertEqual(unicodedata.normalize('NFKC', hint), 'إغلاق اللعبة والعودة إلى سطح المكتب.')
         self.assertLessEqual(len(graphics_tab.LABELS['ar'].encode()), 34)
-        self.assertLessEqual(len(label.encode()) + 1, 16)
-        self.assertLessEqual(len(hint.encode()), 191)
+
+    def test_custom_content_labels_cover_every_menu_language(self):
+        self.assertLessEqual(set(graphics_tab.LABELS), set(graphics_tab.CONTENT_LABELS))
+        for label, hint in graphics_tab.CONTENT_LABELS.values():
+            self.assertTrue(label and hint and '\0' not in label + hint)
+
+    def test_custom_content_icon_texture(self):
+        texture = graphics_tab.content_icon()
+        self.assertEqual(texture[:4], b'\x01ZGI')
+        self.assertIn(graphics_tab.CONTENT_ICON_NAME.encode(), texture)
 
     def test_labels_preserve_string_positions(self):
         for label in graphics_tab.LABELS.values():
@@ -117,30 +122,27 @@ PYTHON=prepare_test
             options = Igz(files['ui/octane_options_menu.igz'])
             self.assertEqual(struct.unpack_from('<f', options.data, 0x1370 + 0xe0)[0], 1.0)
             main = Igz(files['ui/octane_mainmenu.igz'])
-            quit_name = graphics_tab.QUIT_LEVEL[1][:-1].decode()
-            online_name = graphics_tab.QUIT_LEVEL[0][:-1].decode()
-            self.assertEqual(sum(main.string_at(s) == quit_name for s in main.sites['RSTT']), 1)
+            online_name = 'Octane/Octane_OnlineLobby/Octane_OnlineLobby'
+            self.assertEqual(sum(main.string_at(s) == content_button.LEVEL for s in main.sites['RSTT']), 1)
             self.assertGreaterEqual(sum(main.string_at(s) == online_name for s in main.sites['RSTT']), 1)
-            dialog_name = f'vsc/common/ui/octane_buttons/{quit_confirmation.NAME.lower()}.igz'
-            self.assertIn(dialog_name, files)
-            self.assertNotIn(quit_confirmation.SOURCE, files)
-            dialog = Igz(files[dialog_name])
-            for table, kind in dialog.objects():
+            self.assertEqual(sum(main.string_at(s) == graphics_tab.CONTENT_ICON_PATH for s in main.sites['RSTT']), 1)
+            # Pit Stop -> Custom Content -> Highscores.
+            self.assertEqual(main.u64(0x5fb0 + 0x118), 0x41d0)
+            self.assertEqual((main.u64(0x5988 + 0x110), main.u64(0x5988 + 0x118)), (0x40b0, 0x3f90))
+            self.assertEqual(struct.unpack_from('<2f', main.data, 0x41d0 + 0x60), (18.0, 157.5))
+            self.assertIn(graphics_tab.CONTENT_ICON_FILE.lower(), files)
+            graph_name = f'vsc/common/ui/octane_buttons/{content_button.NAME.lower()}.igz'
+            self.assertIn(graph_name, files)
+            self.assertNotIn(content_button.SOURCE, files)
+            graph = Igz(files[graph_name])
+            for table, kind in graph.objects():
                 if kind == 'igNameList':
-                    start = dialog.u64(table + 32)
-                    for i in range(dialog.u32(table + 12)):
+                    start = graph.u64(table + 32)
+                    for i in range(graph.u32(table + 12)):
                         entry = start + i * 16
-                        self.assertEqual(dialog.u32(entry + 8), graphics_tab.fnv1a(dialog.string_at(entry)))
-            self.assertEqual(dialog.u64(0x1d78 + 0x18), 0x1028)
-            self.assertEqual(dialog.u64(0x1d78 + 0x20), 0x1028)
-            self.assertEqual(dialog.u64(0x1b28 + 0x30), 0x17f8)
-            self.assertEqual(dialog.u64(0x840), 0x5e0)
-            self.assertEqual(dialog.u64(0x848), 0x610)
-            self.assertEqual(dialog.u64(0x1bc0 + 0x30), 0x1bf8)  # Native control restoration.
-            for at, text in ((0x960, 'Quit game'), (0xa38, 'Are you sure you want to quit the game?'),
-                             (0xb10, 'Confirm'), (0xbe8, 'Back')):
-                self.assertEqual(dialog.types[dialog.u64(at)], 'igVscConstStringAccessor')
-                self.assertEqual(dialog.string_at(at + 0x10), text)
+                        self.assertEqual(graph.u32(entry + 8), graphics_tab.fnv1a(graph.string_at(entry)))
+            self.assertEqual(graph.u64(0x1d78 + 0x18), content_button.LOAD_MAP)
+            self.assertEqual(graph.u64(0x1d78 + 0x20), content_button.LOAD_MAP)
             for language, label in graphics_tab.LABELS.items():
                 key = f'ui/octane_options_menu_{language}.lng'
                 if key not in files:
@@ -148,9 +150,9 @@ PYTHON=prepare_test
                 text = Igz(files[key])
                 i = text.strings.index(graphics_tab.ANCHOR.decode())
                 self.assertEqual(text.strings[i - 1].strip(), label)
-                quit_text = Igz(files[f'ui/octane_mainmenu_{language}.lng'])
-                i = quit_text.strings.index(graphics_tab.QUIT_KEY[:-1].decode())
-                self.assertEqual(quit_text.strings[i + 1].strip(), graphics_tab.QUIT_LABELS[language][0])
+                menu_text = Igz(files[f'ui/octane_mainmenu_{language}.lng'])
+                labels = {menu_text.string_at(s) for s in menu_text.sites['RSTT']}
+                self.assertIn(graphics_tab.CONTENT_LABELS[language][0], labels)
 
 
 @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('c++'), 'requires Linux and a C++ compiler')

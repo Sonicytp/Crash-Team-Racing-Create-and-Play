@@ -13,6 +13,7 @@
 
 union SDL_Event;
 struct SDL_Window;
+struct ImFont;
 
 namespace Vulkan {
 class Instance;
@@ -50,6 +51,8 @@ void OpenContent();
 bool DecodeImage(const unsigned char* png, size_t size, std::vector<unsigned char>& rgba, int width, int height);
 /// Ends the game as the window's close button does (any thread): the main menu's Quit Game.
 void QuitGame();
+// Create and Play: the Custom Content page's fonts (art/ctr-menu.ttf, art/ctr-title.ttf), or nullptr.
+void ContentFonts(ImFont** display, ImFont** comic);
 
 /// The settings menu is open: the window shows the system cursor over it.
 bool MenuOpen();

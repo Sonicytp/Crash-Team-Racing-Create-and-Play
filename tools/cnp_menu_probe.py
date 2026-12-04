@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Create and Play: a report of the game's main menu, to place the Custom Content button below Pit Stop.
 
-The native button works like the port's Quit Game button (scripts/graphics_tab.py show_quit): a menu
+The native button is made by scripts/graphics_tab.py show_content (the Switch-only Wireless button): a menu
 button whose "open level" names Octane/Octane_CnpContent0/Octane_CnpContent0, which the port's
 loadMap2_VSC hook (gpu/shim/bbport_graphics_tab.cpp) turns into opening the Custom Content screen.
 The main menu (ui/Octane_MainMenu.igz) lives in the 1.21 update archives, so its layout (which object

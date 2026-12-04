@@ -2973,6 +2973,7 @@ bool AnnouncementActive() {
 
 // The CTR title font (<BB_ART_DIR>/ctr-title.ttf, CCZoinks) for the members list by team; null without the file.
 ImFont* banner_title_font = nullptr;
+ImFont* content_display_font = nullptr; // Create and Play: AddTeamFont
 
 // The background Ranked search (src/runtime_ranked_queue.c): a slim bar at the bottom centre, always while it waits
 // (menus, races, the port's menu open: the user, 27/11, "que aparezca siempre... abajo centro"), "Waiting for players
@@ -3428,6 +3429,20 @@ static void AddTeamFont() {
             const std::u8string utf8 = file.u8string();
             banner_title_font = io.Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(utf8.c_str()), 40.0f);
             if (banner_title_font) {
+                ImFontConfig merge;
+                merge.FontDataOwnedByAtlas = false;
+                merge.MergeMode = true;
+                io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(bb_font_ttf),
+                                               int(bb_font_ttf_end - bb_font_ttf), 40.0f, &merge);
+            }
+        }
+        // Create and Play: the Custom Content page's titles and cards (ctr-menu.ttf, Lilita One, beside it).
+        content_display_font = nullptr;
+        const std::filesystem::path display = file.parent_path() / "ctr-menu.ttf";
+        if (std::filesystem::is_regular_file(display, ec)) {
+            const std::u8string utf8 = display.u8string();
+            content_display_font = io.Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(utf8.c_str()), 40.0f);
+            if (content_display_font) {
                 ImFontConfig merge;
                 merge.FontDataOwnedByAtlas = false;
                 merge.MergeMode = true;
@@ -3977,6 +3992,11 @@ void QuitGame() {
     SDL_Event quit{};
     quit.type = SDL_EVENT_QUIT;
     SDL_PushEvent(&quit);
+}
+
+void ContentFonts(ImFont** display, ImFont** comic) {
+    if (display) *display = content_display_font;
+    if (comic) *comic = banner_title_font;
 }
 
 bool MenuOpen() {

@@ -31,7 +31,7 @@ import zlib
 from pathlib import Path
 
 from mod_components import long_path
-import quit_confirmation
+import content_button
 
 # Searched newest first: the first archive that has a file wins.
 ARCHIVES = ('update2.pak', 'update.pak', 'juicedomain_permanent.pak',
@@ -139,7 +139,7 @@ def relabel(text, label):
     # The new label takes the old one's bytes, padded with spaces: the string table is read one
     # NUL-terminated string after another, so extra NULs would be empty strings that shift every
     # later one (OCTR v0.7: the first tab, Gameplay, last in the table, showed "Crash Cove").
-    # Its terminator and alignment padding stay as they were, as in quit_labels.
+    # Its terminator and alignment padding stay as they were.
     return text[:start] + same_length(text[start:j + 1], label) + text[j + 1:]
 
 
@@ -283,23 +283,34 @@ CHANGES['vsc/ui/octane_options_menu/octane_options_menu_root.igz'] = rename(
 CHANGES['ui/octane_options_languageselect.igz'] = graphics_page
 
 
-# ---- The main menu's Quit Game button --------------------------------------------------------
+# ---- The main menu's Custom Content button (Create and Play) ----------------------------------
 # The main menu (ui/Octane_MainMenu.igz, 1.21 update) has a seventh button, Wireless
-# (Comp__Menu_ButtonWithIcon), shown only in the Switch layout. It becomes Quit Game: relabelled,
-# shown with the Switch layout's positions, reachable from its neighbours, and its "open level"
-# names a map that does not exist, which the port's loadMap2_VSC hook takes as quitting.
-QUIT_KEY = b'Comp__Menu_ButtonWithIcon_behaviors_0\0'
-QUIT_LABELS = {'en': ('Quit Game', 'Close the game and return to the desktop.'),
-               'fr': ('Quitter', 'Fermer le jeu et revenir au bureau.'),
-               'mx': ('Salir', 'Cerrar el juego y volver al escritorio.'),
-               'pt': ('Sair', 'Fechar o jogo e voltar para a area de trabalho.'),
-               'es': ('Salir', 'Cerrar el juego y volver al escritorio.'),
-               'de': ('Beenden', 'Spiel beenden und zum Desktop zurückkehren.'),
-               'it': ('Esci', 'Chiudi il gioco e torna al desktop.'),
-               # Arabic presentation forms in logical order, as in the original tables.
-               'ar': ('ﺧﺮﻭﺝ', 'ﺇﻏﻼﻕ ﺍﻟﻠﻌﺒﺔ ﻭﺍﻟﻌﻮﺩﺓ ﺇﻟﻰ ﺳﻄﺢ ﺍﻟﻤﻜﺘﺐ.')}
-QUIT_LEVEL = (b'Octane/Octane_OnlineLobby/Octane_OnlineLobby\0',
-              b'Octane/Octane_BbportQuit0/Octane_BbportQuit0\0')
+# (Comp__Menu_ButtonWithIcon), shown only in the Switch layout. It becomes Custom Content, right below
+# Pit Stop: relabelled, shown, reachable from its neighbours (Highscores and Wumpa Challenges move down
+# one row), with a plus icon, Pit Stop's picture on the right, and its "open level" names a map that does
+# not exist, Octane/Octane_CnpContent0, which the port's loadMap2_VSC hook turns into opening the Custom
+# Content screen (gpu/shim/bbport_graphics_tab.cpp). Its press runs a private copy of the Open Level graph
+# that loads at once (scripts/content_button.py): no fade, no locked controls.
+# (Until Create and Play this slot was the port's Quit Game button: Quit is in the Insert / L3+R3 menu and
+# at the bottom of the Custom Content screen.)
+CONTENT_KEY = 'Comp__Menu_ButtonWithIcon_behaviors_0'
+CONTENT_LABELS = {
+    'en': ('Custom Content', 'Install and play characters, tracks and kart pieces made by the community.'),
+    'fr': ('Contenu perso', 'Installez et jouez aux personnages, circuits et pièces de kart de la communauté.'),
+    'mx': ('Contenido extra', 'Instala y juega personajes, pistas y piezas de kart hechos por la comunidad.'),
+    'es': ('Contenido extra', 'Instala y juega personajes, circuitos y piezas de kart hechos por la comunidad.'),
+    'pt': ('Conteúdo extra', 'Instale e jogue personagens, pistas e peças de kart feitos pela comunidade.'),
+    'de': ('Eigene Inhalte', 'Fahrer, Strecken und Kartteile der Community installieren und spielen.'),
+    'it': ('Contenuti extra', 'Installa e gioca personaggi, piste e pezzi di kart creati dalla community.'),
+    'ar': ('Custom Content', 'Install and play characters, tracks and kart pieces made by the community.'),
+}
+# The plus icon (scripts/assets/cnp_plus_icon.png): a texture of the port's own, in update3.pak, named
+# the way the game's own icon textures are; the button's icon material (its own CGuiMaterial) names it.
+CONTENT_ICON_PNG = Path(__file__).resolve().parent / 'assets' / 'cnp_plus_icon.png'
+CONTENT_ICON_FILE = 'textures/GuiStandard_diffuse,textures@!ui!Octane!Icons!octane_ui_ico_cnpplus`tga,101.igz'
+CONTENT_ICON_NAME = 'data/Octane/textures/ui/Octane/Icons/octane_ui_ico_cnpplus.tga'
+CONTENT_ICON_PATH = 'textures:\\ui\\Octane\\Icons\\octane_ui_ico_cnpplus.tga'
+NATIVE_ICON_PATH = 'textures:\\ui\\Octane\\Icons\\octane_ui_ico_adventure.tga'
 
 
 def same_length(old, new):
@@ -310,58 +321,58 @@ def same_length(old, new):
     return new + b' ' * (len(old) - len(new))
 
 
-def quit_labels(label, hint):
+def content_labels(label, hint):
+    """ui/Octane_MainMenu_<lang>.lng: Wireless's label and hint (the strings after and before its key in
+    the table), any length: only the one entry that uses each string is pointed at the new text."""
     def patch(data):
-        k = data.find(QUIT_KEY)
-        if k < 0 or data.count(QUIT_KEY) != 1:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from igz_file import Igz
+        igz = Igz(data)
+        if igz.strings.count(CONTENT_KEY) != 1:
             raise ValueError('Wireless label not found')
-        # The hint before the key, the label after it.
-        h_end = k
-        while data[h_end - 1] == 0:
-            h_end -= 1
-        h_start = data.rfind(b'\0', 0, h_end) + 1
-        l_start = k + len(QUIT_KEY)
-        l_end = data.index(b'\0', l_start)
-        room = l_end  # the label, its terminator and the padding to the next string
-        while data[room] == 0:
-            room += 1
-        new = label.encode('utf-8')
-        # Spaces before the terminator keep the strings' 2-byte alignment exactly as it was.
-        size = room - l_start
-        if len(new) + 1 > size:
-            raise ValueError(f'{label!r} does not fit')
-        if len(new) <= l_end - l_start:
-            text = same_length(data[l_start:l_end], label) + data[l_end:room]
-        else:
-            text = new + b'\0' * (size - len(new))
-            if size - len(new) != 1 and (size - len(new)) % 2 == 0:
-                raise ValueError(f'{label!r}: no exact fit')
-        return (data[:h_start] + same_length(data[h_start:h_end], hint) + data[h_end:l_start] +
-                text + data[room:])
+        k = igz.strings.index(CONTENT_KEY)
+        for index, text in ((k - 1, hint), (k + 1, label)):
+            sites = [s for s in igz.sites['RSTT'] if igz.u64(s) == index]
+            if len(sites) != 1:
+                raise ValueError(f'Wireless text {index}: {len(sites)} references')
+            igz.set_u64(sites[0], igz.string_index(text))
+        return igz.build()
     return patch
 
 
-def show_quit(data):
-    """ui/Octane_MainMenu.igz: Wireless (shown only on the Switch) becomes visible, sits below
-    Wumpa Challenges and is the last item of the menu; its level is renamed. Offsets in the
-    file's data section, each checked first."""
+def show_content(data):
+    """ui/Octane_MainMenu.igz: Wireless (shown only on the Switch) becomes visible, sits right below Pit
+    Stop, and Highscores and Wumpa Challenges move one row down; its level, icon and picture change.
+    Offsets in the file's data section, each checked first."""
     data = bytearray(data)
     if data[:4] != b'\x01ZGI':
         raise ValueError('Octane_MainMenu.igz: not an igz file')
     base = struct.unpack_from('<I', data, 0x28)[0]
-    wireless, adventure, wumpa = 0x41d0, 0x4530, 0x3cf0  # placeables
-    # Navigation items (up +0x110, down +0x118): Wumpa Challenges -> Quit Game -> Adventure.
-    links = {0x7760 + 0x118: (adventure, wireless), 0x5988 + 0x110: (0x42f0, wumpa),
-             0x5988 + 0x118: (0x40b0, adventure), 0x47b0 + 0x110: (wumpa, wireless)}
+    wireless, pitstop, highscores, wumpa, online = 0x41d0, 0x40b0, 0x3f90, 0x3cf0, 0x42f0  # placeables
+    # Navigation items (up +0x110, down +0x118): Pit Stop -> Custom Content -> Highscores.
+    links = {0x5fb0 + 0x118: (highscores, wireless),     # Pit Stop's down
+             0x5988 + 0x110: (online, pitstop),           # Custom Content's up
+             0x5988 + 0x118: (pitstop, highscores),       # Custom Content's down
+             0x6730 + 0x110: (pitstop, wireless)}         # Highscores' up
     for at, (old, _new) in links.items():
         if struct.unpack_from('<Q', data, base + at)[0] != old:
             raise ValueError('Octane_MainMenu.igz: unexpected navigation')
     for at, (_old, new) in links.items():
         struct.pack_into('<Q', data, base + at, new)
-    # One row (105) below Wumpa Challenges (30, 262.5), on the menu's slant.
-    if struct.unpack_from('<2f', data, base + wireless + 0x60) != (12.0, 105.0):
-        raise ValueError('Octane_MainMenu.igz: unexpected Wireless position')
-    struct.pack_into('<2f', data, base + wireless + 0x60, 42.0, 367.5)
+    # Rows are 105 apart on the menu's slant (12 to the right each): Pit Stop (6, 52.5), Custom Content
+    # (18, 157.5), Highscores (30, 262.5), Wumpa Challenges (42, 367.5).
+    rows = {wireless: ((12.0, 105.0), (18.0, 157.5)), highscores: ((18.0, 157.5), (30.0, 262.5)),
+            wumpa: ((30.0, 262.5), (42.0, 367.5))}
+    for placeable, (old, _new) in rows.items():
+        if struct.unpack_from('<2f', data, base + placeable + 0x60) != old:
+            raise ValueError('Octane_MainMenu.igz: unexpected button position')
+    for placeable, (_old, new) in rows.items():
+        struct.pack_into('<2f', data, base + placeable + 0x60, *new)
+    # Highscores' layout without Pit Stop (NoPitstopLayout keyframe) keeps it below Custom Content too.
+    key = 0x6c88 + 0x18
+    if struct.unpack_from('<3f', data, base + key) != (18.0, 157.5, 0.0):
+        raise ValueError('Octane_MainMenu.igz: unexpected Highscores keyframe')
+    struct.pack_into('<3f', data, base + key, 30.0, 262.5, 0.0)
     # Its alpha is 0 (only the Switch layout fades it in), as the Graphics tab's was: now 1.
     if data[base + wireless + 0xe0:base + wireless + 0xe4] != b'\0' * 4:
         raise ValueError('Octane_MainMenu.igz: unexpected Wireless alpha')
@@ -372,22 +383,26 @@ def show_quit(data):
             data[base + key + 0x18:base + key + 0x1c] != b'\0' * 4):
         raise ValueError('Octane_MainMenu.igz: unexpected Wireless keyframe')
     data[base + key + 0x18:base + key + 0x1c] = struct.pack('<f', 1.0)
-    return own_quit_level(bytes(data), wireless)
+    # The picture on the right while it is selected: Pit Stop's (Wireless's is the Switch's).
+    picture = 0x5988 + 0x198
+    if struct.unpack_from('<Q', data, base + picture)[0] != 0x3750:
+        raise ValueError('Octane_MainMenu.igz: unexpected Wireless picture')
+    struct.pack_into('<Q', data, base + picture, 0x33f0)
+    return own_content_level(bytes(data), wireless)
 
 
-def own_quit_level(blob, wireless):
-    """Only the Wireless button's level becomes the quit map (OCTR v0.7.1).
+def own_content_level(blob, wireless):
+    """Only the Wireless button's level becomes the Custom Content marker (as OCTR v0.7.1 did for Quit).
 
     The file keeps each string once: the Online button's script behavior and Wireless's both hold
-    the index of the one "Octane/Octane_OnlineLobby/Octane_OnlineLobby". v0.7 renamed that string,
-    so Online loaded the quit map and closed the game. Now a new string is added to the table and
-    only Wireless's behavior (the igGuiVscBehavior in the placeable's behavior list) points to it;
-    Online's still names its lobby."""
+    the index of the one "Octane/Octane_OnlineLobby/Octane_OnlineLobby". A new string is added to the
+    table and only Wireless's behavior (the igGuiVscBehavior in the placeable's behavior list) points
+    to it; Online's still names its lobby. The button's own icon material names the plus icon."""
     import bisect
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ (also with python -I)
     from igz_file import Igz
     igz = Igz(blob)
-    online = QUIT_LEVEL[0][:-1].decode()
+    online = 'Octane/Octane_OnlineLobby/Octane_OnlineLobby'
     if igz.strings.count(online) != 1:
         raise ValueError('Octane_MainMenu.igz: online lobby level not found')
     k = igz.strings.index(online)
@@ -414,21 +429,36 @@ def own_quit_level(blob, wireless):
             others += 1
     if len(mine) != 1 or others < 1:
         raise ValueError(f'Octane_MainMenu.igz: Wireless level references {len(mine)}, others {others}')
-    igz.set_u64(mine[0], igz.string_index(QUIT_LEVEL[1][:-1].decode()))
-    quit_confirmation.bind(igz, owner(mine[0])[0])
+    igz.set_u64(mine[0], igz.string_index(content_button.LEVEL))
+    content_button.bind(igz, owner(mine[0])[0])
+    # The icon: Wireless's own material (named ..._GuiBehaviorOctaneNavigationItem_iconMaterial) names
+    # its texture by path, the Adventure icon's until now.
+    icon = [s for s in igz.sites['RSTT'] if igz.string_at(s) == NATIVE_ICON_PATH and
+            owner(s)[1] == 'CGuiMaterial' and s - owner(s)[0] == 0x88]
+    if len(icon) != 1:
+        raise ValueError(f'Octane_MainMenu.igz: {len(icon)} Wireless icon materials')
+    igz.set_u64(icon[0], igz.string_index(CONTENT_ICON_PATH))
     out = igz.build()
     check = Igz(out)
-    if (check.strings[check.u64(mine[0])] != QUIT_LEVEL[1][:-1].decode() or
-            sum(check.u64(s) == k for s in check.sites['RSTT']) != others):
+    if (check.strings[check.u64(mine[0])] != content_button.LEVEL or
+            sum(check.u64(s) == k for s in check.sites['RSTT']) != others or
+            check.string_at(icon[0]) != CONTENT_ICON_PATH):
         raise ValueError('Octane_MainMenu.igz: Wireless level not separated')
     return out
 
 
+def content_icon():
+    """The plus icon's texture file, made like the port's other icons (scripts/ui_texture.py)."""
+    from ui_texture import ASSETS, texture_igz
+    return texture_igz((ASSETS / 'texture_template.igz').read_bytes(), CONTENT_ICON_PNG,
+                       '[octane_ui_ico_cnpplus.tga]', texture_name=CONTENT_ICON_NAME)
+
+
 # Optional: built when found (an older game without the 1.21 menu keeps the rest).
-OPTIONAL = {f'ui/octane_mainmenu_{lang}.lng': quit_labels(*labels)
-            for lang, labels in QUIT_LABELS.items()}
-OPTIONAL['ui/octane_mainmenu.igz'] = show_quit
-OPTIONAL[quit_confirmation.SOURCE] = quit_confirmation.graph
+OPTIONAL = {f'ui/octane_mainmenu_{lang}.lng': content_labels(*labels)
+            for lang, labels in CONTENT_LABELS.items()}
+OPTIONAL['ui/octane_mainmenu.igz'] = show_content
+OPTIONAL[content_button.SOURCE] = content_button.graph
 # The main menu's root script handles Wireless by name (hidden off the Switch): the name matches
 # nothing now, as with the Graphics tab.
 OPTIONAL['vsc/ui/octane_mainmenu/octane_mainmenu_root.igz'] = rename(
@@ -515,25 +545,30 @@ def build(game, dest, dump, *, asset_transform=None, tracks=None, menus=True):
                 data = source(archive, i, name, low)
                 files.append((full, logical, archive.infos[i][1] & ~0xFF, (CHANGES[low](data) if low in CHANGES else data)))
                 print(f'Graphics tab: {logical} from {name}')
-            # Quit is all-or-nothing for the languages present in this edition, after the Graphics files.
-            quit_required = {name for name in OPTIONAL if not name.endswith('.lng')}
-            quit_required.update(f'ui/octane_mainmenu_{lang}.lng' for lang in LABELS
-                                 if f'ui/octane_options_menu_{lang}.lng' in found)
-            if quit_required <= set(found):
+            # Custom Content is all-or-nothing for the languages present in this edition, after the Graphics
+            # files: the button's menu, texts, private graph and plus icon.
+            content_required = {name for name in OPTIONAL if not name.endswith('.lng')}
+            content_required.update(f'ui/octane_mainmenu_{lang}.lng' for lang in LABELS
+                                    if f'ui/octane_options_menu_{lang}.lng' in found)
+            if content_required <= set(found):
                 try:
-                    quit_files = []
-                    for low in sorted(quit_required):
+                    content_files = []
+                    for low in sorted(content_required):
                         archive, i, name = found[low]
                         full, logical = archive.names[i]
-                        if low == quit_confirmation.SOURCE:
-                            full = full.replace(quit_confirmation.ORIGINAL, quit_confirmation.NAME)
-                            logical = logical.replace(quit_confirmation.ORIGINAL, quit_confirmation.NAME)
-                        quit_files.append((full, logical, archive.infos[i][1] & ~0xFF,
-                                           OPTIONAL[low](source(archive, i, name, low))))
-                    files += quit_files
-                    print('Graphics tab: Quit Game button in the main menu')
-                except (ValueError, KeyError, IndexError, struct.error, ImportError) as error:
-                    print(f'Graphics tab: no Quit Game button ({type(error).__name__}: {error})')
+                        if low == content_button.SOURCE:
+                            full = full.replace(content_button.ORIGINAL, content_button.NAME)
+                            logical = logical.replace(content_button.ORIGINAL, content_button.NAME)
+                        content_files.append((full, logical, archive.infos[i][1] & ~0xFF,
+                                              OPTIONAL[low](source(archive, i, name, low))))
+                    content_files.append((CONTENT_ICON_FILE, CONTENT_ICON_FILE, 0, content_icon()))
+                    files += content_files
+                    print('Graphics tab: Custom Content button in the main menu')
+                except (ValueError, KeyError, IndexError, struct.error, ImportError, OSError) as error:
+                    print(f'Graphics tab: no Custom Content button ({type(error).__name__}: {error})')
+            else:
+                print('Graphics tab: no Custom Content button (not found: ' +
+                      ', '.join(sorted(content_required - set(found))) + ')')
         # The port's new tracks (scripts/track_content.py): the track lists with them, their files.
         if tracks:
             taken = {f[1].lower() for f in files}
@@ -590,7 +625,8 @@ def main():
     folder = args.out / 'graphics-tab'
     scripts = Path(__file__).resolve().parent
     digest = hashlib.sha256(b''.join((scripts / name).read_bytes() for name in
-        ('graphics_tab.py', 'graphics_widgets.py', 'igz_file.py', 'quit_confirmation.py', 'game_fixes.py'))
+        ('graphics_tab.py', 'graphics_widgets.py', 'igz_file.py', 'content_button.py', 'ui_texture.py',
+         'game_fixes.py', 'assets/cnp_plus_icon.png'))
         + track_content.digest().encode()).hexdigest()[:16]
     menus = enabled(args.settings)
     dest = folder / f'update3-{digest}-{stamp}{"" if menus else "-tracks"}.pak'

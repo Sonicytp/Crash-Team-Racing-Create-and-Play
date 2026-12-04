@@ -21,6 +21,15 @@
 #include "../gpu/shim/cnp_content.cpp"
 
 extern "C" void runtime_restart(void) {}
+namespace BbOverlay {
+ImFont* render_display = nullptr;
+ImFont* render_comic = nullptr;
+void QuitGame() { std::puts("quit asked"); }
+void ContentFonts(ImFont** display, ImFont** comic) {
+    *display = render_display;
+    *comic = render_comic;
+}
+} // namespace BbOverlay
 extern "C" int runtime_room_members(char[][24], int) { return 0; }
 extern "C" void runtime_cnp_roster(const char[][24], int) {}
 
@@ -199,6 +208,10 @@ int main(int argc, char** argv) {
     io.IniFilename = nullptr;
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.Fonts->AddFontFromFileTTF(argv[1], 18.0f);
+    if (const char* art = std::getenv("BB_ART_DIR")) {
+        BbOverlay::render_display = io.Fonts->AddFontFromFileTTF((std::string(art) + "/ctr-menu.ttf").c_str(), 40.0f);
+        BbOverlay::render_comic = io.Fonts->AddFontFromFileTTF((std::string(art) + "/ctr-title.ttf").c_str(), 40.0f);
+    }
     ImGui::StyleColorsDark();
     ImGuiStyle& s = ImGui::GetStyle();
     s.WindowRounding = 12.0f; s.FrameRounding = 6.0f; s.ChildRounding = 8.0f; s.WindowPadding = ImVec2(16, 12);
@@ -210,6 +223,20 @@ int main(int argc, char** argv) {
     Frames(2, 10);
     std::string base = argv[2];
     Save((base + "-browse.ppm").c_str());
+    // A card's details: the first card.
+    {
+        std::scoped_lock lock{CnpContent::state_mutex};
+        if (!CnpContent::st.items.empty()) {
+            CnpContent::detail_item = CnpContent::st.items.front();
+            CnpContent::open_detail = true;
+        }
+    }
+    Frames(3, 10);
+    for (int i = 0; i < 100 && !Idle(); ++i) Frames(1, 50);
+    Frames(2, 10);
+    Save((base + "-detail.ppm").c_str());
+    ImGui::ClosePopupsOverWindow(nullptr, false);
+    Frames(2, 10);
     // The Upload Content menu, its first mod chosen.
     CnpContent::open_upload = true;
     Frames(2, 10);
@@ -233,6 +260,10 @@ int main(int argc, char** argv) {
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     ImGui::GetIO().Fonts->AddFontFromFileTTF(argv[1], 18.0f);
+    if (const char* art = std::getenv("BB_ART_DIR")) {
+        BbOverlay::render_display = ImGui::GetIO().Fonts->AddFontFromFileTTF((std::string(art) + "/ctr-menu.ttf").c_str(), 40.0f);
+        BbOverlay::render_comic = ImGui::GetIO().Fonts->AddFontFromFileTTF((std::string(art) + "/ctr-title.ttf").c_str(), 40.0f);
+    }
     ImGui::StyleColorsDark();
     {
         std::scoped_lock lock{CnpContent::state_mutex};

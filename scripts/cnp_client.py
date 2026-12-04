@@ -435,8 +435,8 @@ def login(p, name, invite=None):
     return {'account': value['name'], 'hub': s['hub']}
 
 
-def browse(p, category='', query='', sort='new', page=1):
-    params = {'sort': sort, 'page': page, 'per_page': 24}
+def browse(p, category='', query='', sort='new', page=1, per_page=24):
+    params = {'sort': sort, 'page': page, 'per_page': max(1, min(60, int(per_page)))}
     if category:
         params['category'] = category
     if query:
@@ -644,6 +644,7 @@ def main(argv=None):
     s = sub.add_parser('browse')
     s.add_argument('--category', default=''); s.add_argument('--query', default='')
     s.add_argument('--sort', default='new'); s.add_argument('--page', type=int, default=1)
+    s.add_argument('--per-page', type=int, default=24)
     for name in ('thumb', 'play', 'uninstall'):
         sub.add_parser(name).add_argument('id')
     s = sub.add_parser('install'); s.add_argument('id'); s.add_argument('--accept-code', action='store_true')
@@ -664,7 +665,7 @@ def main(argv=None):
         elif a.command == 'login':
             out = login(p, a.name, a.invite)
         elif a.command == 'browse':
-            out = browse(p, a.category, a.query, a.sort, a.page)
+            out = browse(p, a.category, a.query, a.sort, a.page, a.per_page)
         elif a.command == 'thumb':
             out = thumb(p, a.id)
         elif a.command == 'install':
