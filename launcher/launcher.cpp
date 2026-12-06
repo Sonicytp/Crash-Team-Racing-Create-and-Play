@@ -59,7 +59,9 @@ bool IsCtrTitle(const std::string& title) {
 constexpr const char* kUpdateVersion = "01.21";
 constexpr const char* kRepoUrl = "https://github.com/GetLostIn/CTR-NitroFueled-PC";
 constexpr const char* kSiteUrl = "https://octr.ryu7w7.xyz/";
-constexpr const char* kPortRepoUrl = "https://github.com/Ryu7w7/OCTR-NitroFueled-PC";
+// Create and Play's source (this build's); the OCTR port it builds on is credited beside it.
+constexpr const char* kPortRepoUrl = "https://github.com/Sonicytp/Crash-Team-Racing-Create-and-Play";
+constexpr const char* kOctrRepoUrl = "https://github.com/Ryu7w7/OCTR-NitroFueled-PC";
 // The 1.21 update alone is about 8.5 GB; base game + update is much larger.
 constexpr std::uintmax_t kCompleteGameMinBytes = 10ull << 30;
 
@@ -8381,6 +8383,9 @@ void ToolsAboutPage() {
     ImGui::TextColored(kGrey, "%s", T("Código fuente:", "Source code:"));
     ImGui::SameLine();
     if (ImGui::TextLink(kPortRepoUrl)) OpenInShell(fs::path(Widen(kPortRepoUrl)));
+    ImGui::TextColored(kGrey, "%s", T("Basado en:", "Based on:"));
+    ImGui::SameLine();
+    if (ImGui::TextLink(kOctrRepoUrl)) OpenInShell(fs::path(Widen(kOctrRepoUrl)));
     ImGui::TextColored(kGrey, "%s", T("Proyecto original:", "Original project:"));
     ImGui::SameLine();
     if (ImGui::TextLink(kRepoUrl)) OpenInShell(fs::path(Widen(kRepoUrl)));

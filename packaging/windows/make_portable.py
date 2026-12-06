@@ -10,7 +10,7 @@ dlss_bridge\\build.bat) and the SDK's nvngx_dlss.dll, which NVIDIA's DLSS SDK li
 application redistribute; their licenses go in licenses\\.
 
 Needs MSYS2 (CLANG64) for the DLLs and for pacman, which tells THIRD-PARTY.txt which package,
-version and license each bundled DLL comes from. Output: dist/CTR-NitroFueled-PC-portable-windows.zip
+version and license each bundled DLL comes from. Output: dist/Crash-Team-Racing-Create-and-Play-windows.zip
 (+ the unpacked folder next to it, and its SHA256). Nothing from the user's own machine goes in:
 no user/ folder, no saves, no logs, no personal bbport.ini (the defaults are
 packaging/windows/portable/bbport.ini).
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PORTABLE = ROOT / 'packaging' / 'windows' / 'portable'
 MSYS2 = Path(os.environ.get('MSYS2_ROOT', r'C:\msys64'))
 CLANG_BIN = MSYS2 / 'clang64' / 'bin'
-NAME = 'CTR-NitroFueled-PC-portable'
+NAME = 'Crash-Team-Racing-Create-and-Play'   # the folder in the ZIP and the ZIP's name (<NAME>-windows.zip)
 LAUNCHER = 'CTR-NitroFueled-PC.exe'
 # Its name in the package (the build keeps the ASCII name above for the toolchain). An update
 # unzipped over an older release leaves CTR-NitroFueled-PC.exe there: the new launcher turns it
@@ -322,7 +322,9 @@ def main():
     shutil.copytree(ROOT / 'third_party' / 'gcn2hlsl', folder / 'third_party' / 'gcn2hlsl',
                     ignore=shutil.ignore_patterns('__pycache__'))
     dxc_bin = a.dxc_dir / 'bin' / 'x64'
-    if not (dxc_bin / 'dxc.exe').is_file():
+    # DXC is needed here only to bundle it (--bundle-components); otherwise scripts/components.py brings it on
+    # first use, and its licenses ship when a copy is at hand.
+    if a.bundle_components and not (dxc_bin / 'dxc.exe').is_file():
         sys.exit(f'{dxc_bin / "dxc.exe"} not found: give --dxc-dir an unpacked DXC release')
     (folder / 'bin' / 'dxc').mkdir()
     for f in ('dxc.exe', 'dxcompiler.dll') if a.bundle_components else ():   # else scripts/components.py

@@ -17,8 +17,10 @@
 
 namespace PortUpdate {
 
-inline constexpr const char* kRepo = "Ryu7w7/OCTR-NitroFueled-PC";
-inline constexpr const char* kPackageFolder = "CTR-NitroFueled-PC-portable";  // the ZIP's top folder
+// Create and Play's releases (an OCTR one would replace Create and Play with the port it builds on).
+inline constexpr const char* kRepo = "Sonicytp/Crash-Team-Racing-Create-and-Play";
+// the ZIP's top folder (packaging/windows/make_portable.py NAME)
+inline constexpr const char* kPackageFolder = "Crash-Team-Racing-Create-and-Play";
 
 /// A version as builds and tags name it: v<major>.<minor>[.<patch>][suffix]. A git-describe
 /// suffix (-<n>-g<hash>) comes after the tag it counts from; any other suffix (-prueba, -rc1)
