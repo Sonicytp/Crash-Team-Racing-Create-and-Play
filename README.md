@@ -10,6 +10,10 @@ folder; the menu detects what each one is. In online lobbies, everyone's custom 
 VRChat-style, with an option to show them as fallback racers in public lobbies. Hub, client, lobby
 cache and the current status: [docs/CREATE_AND_PLAY.md](docs/CREATE_AND_PLAY.md).
 
+The game is not included: you need your own dump of Crash Team Racing Nitro-Fueled (PS4, CUSA13795)
+with the 1.21 update, as for the OCTR port. Building on Windows:
+[packaging/windows/README.md](packaging/windows/README.md).
+
 The rest of this README is the upstream OCTR port's, which Create and Play builds on.
 
 ---

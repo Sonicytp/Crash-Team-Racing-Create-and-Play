@@ -69,7 +69,10 @@ status), or from the overlay: **Insert** or **L3+R3**, then **Custom Content > O
   - **Keep it**: turns cloud or lobby content into an install.
   - **Update**: shown when the hub has a newer version.
   - **Uninstall**
-- New content mounts when the game starts, so the screen offers **Restart now**.
+- New content mounts when the game starts. Opened from the main menu, the screen says **Back + add content**
+  once something changed: leaving it restarts the game with the new content, skips the logo videos and
+  presses through the legal and title screens, and comes back on the main menu
+  (`src/runtime_quick_start.c`). From the Insert menu, which can be open in a race, it offers **Restart now**.
 
 ### Upload Content (top right)
 
@@ -190,11 +193,12 @@ Checked so far:
 - **Lobby fallback logic** has a C unit test, built with clang and gcc.
 - **`cnp_content.cpp`** compiles cleanly for Linux and against the MinGW-w64 Windows headers.
 
+Tried in the real game (Windows, MSYS2 CLANG64 build): the screen and its controller navigation, the main
+menu entry with the plus icon, install and upload against a local hub, and the reload after new content.
+
 Still to test in the real game:
 
-- The screen's look and controller navigation.
-- **Restart now**.
+- The quick start's press on the title screen (matched by name since 04/12).
 - The public-lobby fallback.
 - The lobby cache across two PCs.
-- A full Windows build (`build.sh` in MSYS2 CLANG64).
 - `run.sh` (Linux) doesn't call `cnp_launch.py` yet.
