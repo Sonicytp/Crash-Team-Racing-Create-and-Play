@@ -332,8 +332,11 @@ def main():
     for f in ('LICENSE-LLVM.txt', 'LICENCE-MIT.txt'):
         if (a.dxc_dir / f).is_file():
             shutil.copy2(a.dxc_dir / f, folder / 'bin' / 'dxc')
+    # Not the mod library (scripts/mod_library.py): it lists the packager's own installed mods (04/12: a local
+    # Create and Play racer's entries went into the package).
     for patch in (ROOT / 'patches').glob('*.xml'):
-        shutil.copy2(patch, folder / 'patches')
+        if patch.name.lower() != 'octr-mod-library.xml':
+            shutil.copy2(patch, folder / 'patches')
     # The shader recipe (shaders/README.md): prepared for the player's GPU at the first start.
     if (ROOT / 'shaders' / 'recipe.zip').is_file():
         (folder / 'shaders').mkdir()
